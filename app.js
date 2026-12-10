@@ -1,0 +1,1585 @@
+/*!
+ * app.js — 사주·타로 상담실 화면과 동작   v1.0
+ * ---------------------------------------------------------------------------
+ *  · 이용권 코드로 잠금 풀기 (해시 검증, 등급별)
+ *  · 설정(상호·제공자·API 키·모델·글자 크기)을 이 브라우저에만 저장
+ *  · 사주 / 타로 / 통합 세 가지 상담, 추가 질문, 기록·백업
+ *  · OpenAI · Anthropic · Gemini 를 브라우저에서 직접 호출(서버 없음)
+ * ---------------------------------------------------------------------------
+ */
+(function () {
+  'use strict';
+
+  /* ────────────────────────── 작은 도구들 ────────────────────────── */
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const esc = (s) => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* ────────────────────────── 저장소 ────────────────────────── */
+  const K = {
+    unlocked: 'sjt.unlocked',
+    settings: 'sjt.settings',
+    keys: 'sjt.keys',
+    history: 'sjt.history',
+  };
+  const store = {
+    // 파일 뷰어·사생활 보호 모드에서는 localStorage 자체가 막혀 있을 수 있다.
+    // 그때도 화면이 멈추지 않도록 모든 접근을 감싸고, 저장이 안 된다는 것만 알려 준다.
+    available: (() => {
+      try {
+        const k = 'sjt.probe';
+        localStorage.setItem(k, '1');
+        localStorage.removeItem(k);
+        return true;
+      } catch (e) { return false; }
+    })(),
+    get(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw == null ? fallback : JSON.parse(raw);
+      } catch (e) { return fallback; }
+    },
+    set(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+      catch (e) { console.warn('저장 실패', e); return false; }
+    },
+    del(key) { try { localStorage.removeItem(key); } catch (e) {} },
+  };
+
+  const state = {
+    mode: 'saju',
+    settings: Object.assign({ shop: '운명상담실', provider: 'openai', model: {}, font: 1 }, store.get(K.settings, {})),
+    keys: Object.assign({ openai: '', anthropic: '', gemini: '' }, store.get(K.keys, {})),
+    unlocked: store.get(K.unlocked, null),
+    saju: null,
+    tarot: null,
+    mixed: null,
+    stream: null,
+    recordId: null,
+  };
+  // 이전 버전 설정과 섞여도 안전하게
+  if (!state.settings.model || typeof state.settings.model !== 'object') state.settings.model = {};
+
+  const MODEL_CHOICES = {
+    openai: ['gpt-6-luna', 'gpt-6', 'gpt-5.6-sol', 'gpt-5.5', 'gpt-5'],
+    anthropic: ['claude-sonnet-5-5', 'claude-opus-5', 'claude-haiku-5'],
+    gemini: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'],
+  };
+  const PROVIDER_LABEL = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' };
+  const PROVIDER_KEY_HINT = { openai: 'sk-…', anthropic: 'sk-ant-…', gemini: 'AIza…' };
+  const MODEL_DEFAULT = { openai: 'gpt-6-luna', anthropic: 'claude-sonnet-5-5', gemini: 'gemini-3.8-flash' };
+
+  function currentModel() {
+    const p = state.settings.provider;
+    return (state.settings.model[p] || '').trim() || MODEL_DEFAULT[p] || '';
+  }
+  function currentKey() { return (state.keys[state.settings.provider] || '').trim(); }
+  function hasKey() { return !!currentKey(); }
+
+  function saveSettings() {
+    store.set(K.settings, state.settings);
+    store.set(K.keys, state.keys);
+    applySettings();
+  }
+
+  function applySettings() {
+    $('#shopName').textContent = state.settings.shop || '운명상담실';
+    document.documentElement.style.setProperty('--font-scale', String(state.settings.font || 1));
+    $('#keyBanner').hidden = hasKey();
+    document.title = (state.settings.shop || '사주·타로 상담실') + ' · 사주·타로 상담';
+  }
+
+  /* ────────────────────────── SHA-256 (코드 검증) ────────────────────────── */
+  const sha256 = (() => {
+    // 브라우저 crypto.subtle 을 먼저 쓰고, 없으면(구형·file://) 직접 계산한다.
+    const K256 = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    function fallback(msg) {
+      const bytes = new TextEncoder().encode(msg);
+      const l = bytes.length;
+      const withPad = new Uint8Array((((l + 9) >> 6) + 1) << 6);
+      withPad.set(bytes);
+      withPad[l] = 0x80;
+      const bitLen = l * 8;
+      const dv = new DataView(withPad.buffer);
+      dv.setUint32(withPad.length - 4, bitLen >>> 0, false);
+      dv.setUint32(withPad.length - 8, Math.floor(bitLen / 4294967296), false);
+      const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+      const w = new Uint32Array(64);
+      const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+      for (let off = 0; off < withPad.length; off += 64) {
+        for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+        for (let i = 16; i < 64; i++) {
+          const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+          const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+          w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+        }
+        let [a, b, c, d, e, f, g, h] = H;
+        for (let i = 0; i < 64; i++) {
+          const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+          const ch = (e & f) ^ (~e & g);
+          const t1 = (h + S1 + ch + K256[i] + w[i]) >>> 0;
+          const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const t2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + t1) >>> 0;
+          d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+        }
+        H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+        H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+      }
+      return H.map((x) => x.toString(16).padStart(8, '0')).join('');
+    }
+    return async function (text) {
+      const c = window.crypto;
+      if (c && c.subtle && c.subtle.digest) {
+        try {
+          const buf = await c.subtle.digest('SHA-256', new TextEncoder().encode(text));
+          return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        } catch (e) { /* 아래 직접 계산으로 */ }
+      }
+      return fallback(text);
+    };
+  })();
+
+  /* ────────────────────────── 이용권 코드 ────────────────────────── */
+  // ⚠️ 아래 목록은 generate_codes.py 가 채웁니다. 손으로 고치지 마세요.
+  //    { h: 'sha256 해시', t: 'all' | 'saju' | 'tarot' }  (t: 열리는 모드)
+  // ACCESS_CODES:START
+  const CODE_TABLE = [
+    { h: '12fe08367364782e586c34e9cc26fccac3e204c66c577cb16647d5fc077757e8', t: 'all' }, // 2026-12-11 · 사주·타로·통합 전부 · demo (README 안내용)
+  ];
+// ACCESS_CODES:END
+
+  const TIER_LABEL = { all: '전체', saju: '사주', tarot: '타로' };
+
+  function normCode(code) {
+    return String(code || '').toUpperCase().replace(/\s+/g, '').trim();
+  }
+
+  async function checkCode(code) {
+    const norm = normCode(code);
+    if (!norm) return null;
+    const h = await sha256(norm);
+    const hit = CODE_TABLE.find((c) => c.h === h);
+    if (!hit) return null;
+    return { tier: hit.t || 'all', hash: h.slice(0, 10) };
+  }
+
+  function applyTier(tier) {
+    const allow = {
+      all: ['saju', 'tarot', 'mixed'],
+      saju: ['saju'],
+      tarot: ['tarot'],
+    }[tier] || ['saju', 'tarot', 'mixed'];
+    $$('.mode-tab').forEach((t) => { t.hidden = !allow.includes(t.dataset.mode); });
+    $$('.tab-btn').forEach((t) => {
+      const m = t.dataset.mode;
+      t.hidden = m !== 'history' && !allow.includes(m);
+    });
+    if (!allow.includes(state.mode)) setMode(allow[0]);
+  }
+
+  /* ────────────────────────── 화면 전환 ────────────────────────── */
+  function setMode(mode) {
+    state.mode = mode;
+    $$('.view').forEach((v) => { v.hidden = v.id !== 'view-' + mode; });
+    $$('.mode-tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.mode === mode)));
+    $$('.tab-btn').forEach((t) => t.classList.toggle('active', t.dataset.mode === mode));
+    if (mode === 'history') renderHistory();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function showResult(viewId) {
+    const v = $('#view-' + viewId);
+    if (v) v.classList.add('showing-result');
+  }
+  function hideResult(viewId) {
+    const v = $('#view-' + viewId);
+    if (v) v.classList.remove('showing-result');
+  }
+
+  let toastTimer = null;
+  function toast(msg, ms) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, ms || 2600);
+  }
+
+  function showOverlay(msg) {
+    $('#overlayMsg').textContent = msg || '풀이를 쓰고 있어요…';
+    $('#overlay').hidden = false;
+  }
+  function hideOverlay() { $('#overlay').hidden = true; }
+
+  /* ────────────────────────── 사람 입력 폼 ────────────────────────── */
+  const PERSON_LABELS = ['나', '상대', '가족 1', '가족 2'];
+
+  function personHTML(idx, label) {
+    return `
+    <div class="person" data-idx="${idx}">
+      <div class="person-head">
+        <strong>${esc(label)}</strong>
+        <button type="button" class="person-del" data-del="${idx}" ${idx === 0 ? 'hidden' : ''}>지우기</button>
+      </div>
+      <div class="person-grid">
+        <div class="field full">
+          <label>이름 <span class="opt">(비워도 돼요)</span></label>
+          <input class="p-name" type="text" maxlength="20" placeholder="예) 김하늘" />
+        </div>
+        <div class="field">
+          <label>성별</label>
+          <select class="p-gender"><option value="여">여성</option><option value="남">남성</option></select>
+        </div>
+        <div class="field">
+          <label>역법</label>
+          <div class="inline">
+            <select class="p-cal"><option value="solar">양력</option><option value="lunar">음력</option></select>
+            <label class="check"><input class="p-leap" type="checkbox" />윤달</label>
+          </div>
+        </div>
+        <div class="field full">
+          <label>생년월일</label>
+          <input class="p-date" type="text" inputmode="numeric" pattern="[0-9-]*" autocomplete="off" spellcheck="false"
+                 maxlength="10" placeholder="예: 19850415 또는 1985-04-15" aria-label="생년월일 (숫자 8자리, 예: 19850415)" />
+          <p class="field-msg p-date-msg" hidden></p>
+        </div>
+        <div class="field">
+          <label>태어난 시간</label>
+          <input class="p-time" type="text" inputmode="numeric" pattern="[0-9:]*" autocomplete="off" spellcheck="false"
+                 maxlength="5" placeholder="예: 0930 또는 09:30" aria-label="태어난 시간 (숫자 4자리, 예: 0930)" />
+          <p class="field-msg p-time-msg" hidden></p>
+        </div>
+        <div class="field">
+          <label>&nbsp;</label>
+          <label class="check"><input class="p-nohour" type="checkbox" />시간 모름</label>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function initPeople(container, count) {
+    container.innerHTML = '';
+    for (let i = 0; i < count; i++) container.insertAdjacentHTML('beforeend', personHTML(i, PERSON_LABELS[i] || `사람 ${i + 1}`));
+    renumber(container);
+  }
+  function renumber(container) {
+    $$('.person', container).forEach((p, i) => {
+      p.dataset.idx = String(i);
+      const strong = $('.person-head strong', p);
+      if (strong) strong.textContent = PERSON_LABELS[i] || `사람 ${i + 1}`;
+      const del = $('.person-del', p);
+      if (del) { del.dataset.del = String(i); del.hidden = i === 0; }
+    });
+  }
+  function peopleIn(container) { return $$('.person', container); }
+
+  /* 사람 입력칸: 숫자로 바로 치고, 칸 아래에 한국어로 안내한다 */
+  function setFieldMsg(node, which, msg) {
+    const box = $('.p-' + which + '-msg', node);
+    const input = $('.p-' + which, node);
+    if (box) { box.hidden = !msg; box.textContent = msg || ''; }
+    if (input) input.classList.toggle('invalid', !!msg);
+  }
+  function personCalendar(node) { return $('.p-cal', node).value === 'lunar' ? 'lunar' : 'solar'; }
+
+  /** 치는 도중 자동으로 하이픈을 넣어도 되는 값인가 (숫자와, 우리가 넣은 자리의 '-'만) */
+  function looksAutoShapeable(value) {
+    const s = String(value == null ? '' : value);
+    if (/[^0-9-]/.test(s)) return false;           // 1985.4.5 처럼 다른 글자가 있으면 그대로 둔다
+    const pos = [];
+    let n = 0;
+    for (const ch of s) {
+      if (ch >= '0' && ch <= '9') n++;
+      else if (ch === '-') pos.push(n);
+    }
+    if (!pos.length) return true;
+    // 하이픈은 연도 뒤(4)와 달 뒤(6)에만, 한 번씩
+    return pos.length <= 2 && pos[0] === 4 && (pos.length === 1 || pos[1] === 6);
+  }
+
+  function readPerson(node) {
+    const name = $('.p-name', node).value.trim();
+    const dateRaw = $('.p-date', node).value;
+    const timeRaw = $('.p-time', node).value;
+    const nohour = $('.p-nohour', node).checked;
+    const S = window.Saju;
+
+    const d = S.parseBirthDate(dateRaw, { calendar: personCalendar(node) });
+    if (!d.ok) { setFieldMsg(node, 'date', d.error); return { error: d.error, field: 'date' }; }
+    setFieldMsg(node, 'date', '');
+    $('.p-date', node).value = d.normalized;
+
+    const unknown = nohour || !String(timeRaw).trim();
+    let hour = 12, minute = 0;
+    if (!unknown) {
+      const t = S.parseBirthTime(timeRaw);
+      if (!t.ok) { setFieldMsg(node, 'time', t.error); return { error: t.error, field: 'time' }; }
+      hour = t.hour; minute = t.minute;
+      $('.p-time', node).value = t.normalized;
+    }
+    setFieldMsg(node, 'time', '');
+
+    return {
+      name,
+      year: d.year, month: d.month, day: d.day,
+      hour, minute,
+      hourUnknown: unknown,
+      gender: $('.p-gender', node).value,
+      calendar: d.calendar,
+      leap: $('.p-leap', node).checked,
+    };
+  }
+
+  function fillPerson(node, p) {
+    $('.p-name', node).value = p.name || '';
+    $('.p-gender', node).value = p.gender || '여';
+    $('.p-cal', node).value = p.calendar || 'solar';
+    $('.p-leap', node).checked = !!p.leap;
+    $('.p-date', node).value = `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
+    $('.p-time', node).value = p.hourUnknown ? '' : `${pad2(p.hour)}:${pad2(p.minute)}`;
+    $('.p-nohour', node).checked = !!p.hourUnknown;
+    const t = $('.p-time', node);
+    if (t) t.disabled = !!p.hourUnknown;
+    setFieldMsg(node, 'date', '');
+    setFieldMsg(node, 'time', '');
+  }
+
+  /* ────────────────────────── 만세력 화면 ────────────────────────── */
+  const EL_CLASS = { 목: 'el-목', 화: 'el-화', 토: 'el-토', 금: 'el-금', 수: 'el-수' };
+
+  function chartHTML(a) {
+    const S = window.Saju;
+    const r = a.r;
+    const birthKind = r.input.calendar === 'lunar' ? '음력' : '양력';
+    const lunar = r.lunar ? (r.input.calendar === 'lunar' ? '' : ` · 음력 ${r.lunar.month}.${pad2(r.lunar.day)}${r.lunar.isLeapMonth ? '(윤)' : ''}`) : '';
+    const birth = `${birthKind} ${r.solar.year}.${pad2(r.solar.month)}.${pad2(r.solar.day)}${r.input.hourUnknown ? ' · 시간 모름' : ` ${pad2(r.input.hour)}:${pad2(r.input.minute)}`}${lunar}`;
+    const cols = [
+      { k: 'hour', label: '시주' },
+      { k: 'day', label: '일주' },
+      { k: 'month', label: '월주' },
+      { k: 'year', label: '연주' },
+    ];
+    const pillars = cols.map(({ k, label }) => {
+      if (!r.pillars[k]) {
+        return `<div class="pillar empty"><div class="p-name">${label}</div><div class="p-stem">·</div><div class="p-branch">·</div><div class="p-ko">시간 모름</div></div>`;
+      }
+      const d = r.pillarDetails[k];
+      const tg = r.tenGods[k] || {};
+      return `<div class="pillar">
+        <div class="p-name">${label}</div>
+        <div class="p-stem ${EL_CLASS[d.element.stem]}">${d.stem}</div>
+        <div class="p-branch ${EL_CLASS[d.element.branch]}">${d.branch}</div>
+        <div class="p-ko">${d.stemKo}${d.branchKo} · ${d.element.stem}${d.element.branch}</div>
+        <div class="p-ko">${esc(tg.stem || '')}${tg.branch ? ' / ' + esc(tg.branch) : ''}</div>
+      </div>`;
+    }).join('');
+
+    const bars = S.ELEMENTS.map((e) => {
+      const n = a.counts[e];
+      const pct = a.total ? Math.round((n / a.total) * 100) : 0;
+      return `<div class="bar-row"><span>${S.EL_INFO[e].emoji} ${S.EL_INFO[e].name}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.max(pct, 3)}%"></span></span><span>${n}</span></div>`;
+    }).join('');
+
+    const seyunTxt = a.seyun ? `${a.seyun.year} ${a.seyun.ganzhi}(${a.seyun.tenGodStem})` : '-';
+    const daeunTxt = r.daeun.current ? `${r.daeun.current.startAge}~${r.daeun.current.endAge}세 ${r.daeun.current.ganzhi}` : '-';
+    const chips = [
+      `일간 <b>${r.dayStem}(${r.pillarDetails.day.stemKo}) ${a.dm.el}</b>`,
+      `대운 ${esc(daeunTxt)}`,
+      `올해 ${esc(seyunTxt)}`,
+      `신강약 ${a.strength === 'strong' ? '강' : a.strength === 'weak' ? '약' : '중화'}`,
+      `격국 ${esc(r.advanced.geukguk)}`,
+    ].map((c) => `<span class="chip">${c}</span>`).join('');
+
+    const months = (a.months || []).slice(0, 4).map((m, i) => `
+      <div class="flow-item ${i === 0 ? 'now' : ''}"><span>${m.year}.${pad2(m.month)}</span><b>${m.ganzhi}</b><span>${esc(m.stemTenGod)}</span></div>`).join('');
+
+    return `
+      <div class="chart-title">만세력 · ${esc(a.name || '이름 없음')} · ${birth} · 만 ${r.currentAge}세</div>
+      <div class="pillar-grid">${pillars}</div>
+      <div class="chart-meta">${chips}</div>
+      <div class="bars" data-el="목">${bars}</div>
+      <div class="flow-list">${months}</div>`;
+  }
+
+  function pairHTML(pairs) {
+    if (!pairs.length) return '';
+    const p = pairs[0];
+    const items = p.items.map((x) => `<li>${esc(x.easy)}</li>`).join('');
+    return `<div class="pair-box">
+      <div><span class="pair-score">${p.score}점</span> · ${esc(p.grade.label)} <span class="opt">(규칙으로 본 참고 점수)</span></div>
+      <div class="hint">${esc(p.nA)} · ${esc(p.nB)}</div>
+      <ul>${items}</ul>
+    </div>`;
+  }
+
+  /* ────────────────────────── 마크다운(가벼운) ────────────────────────── */
+  function inline(t) {
+    return t
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, '$1<i>$2</i>');
+  }
+  function renderMD(text) {
+    const lines = esc(text).split('\n');
+    let html = '', list = null;
+    for (const raw of lines) {
+      const line = raw.replace(/\s+$/, '');
+      const m = line.match(/^\s*(?:(\d+)[.)]|[-*•])\s+(.*)$/);
+      if (m) {
+        const tag = m[1] ? 'ol' : 'ul';
+        if (list !== tag) { if (list) html += `</${list}>`; html += `<${tag}>`; list = tag; }
+        html += `<li>${inline(m[2])}</li>`;
+        continue;
+      }
+      if (list) { html += `</${list}>`; list = null; }
+      if (/^#{1,4}\s/.test(line)) html += `<h2>${inline(line.replace(/^#+\s*/, ''))}</h2>`;
+      else if (line.trim()) html += `<p>${inline(line)}</p>`;
+    }
+    return html + (list ? `</${list}>` : '');
+  }
+
+  /* ────────────────────────── AI 호출 (브라우저 직접) ────────────────────────── */
+  // 폰 파일 뷰어(content://)나 PC에서 파일로 열면 브라우저 보안 때문에 AI 연결이 막힌다.
+  function isLocalFile() {
+    try { return !/^https?:$/.test(String(location.protocol)); } catch (e) { return false; }
+  }
+  function localFileHint() {
+    return isLocalFile()
+      ? ' 로컬 파일로 열면 보안상 AI 연결이 막힐 수 있어요. 웹 주소(https://)로 올려서 열어 주세요.'
+      : '';
+  }
+
+  function apiError(status, body, model) {
+    let detail = '';
+    try {
+      const j = typeof body === 'string' ? JSON.parse(body) : body;
+      detail = (j && j.error && (j.error.message || j.error)) || (j && j.message) || '';
+      if (typeof detail !== 'string') detail = JSON.stringify(detail);
+    } catch (e) { detail = typeof body === 'string' ? body.slice(0, 200) : ''; }
+    if (status === 401 || status === 403) return `API 키가 맞지 않거나 권한이 없어요. 설정에서 키를 다시 확인해 주세요. (${status})`;
+    if (status === 404) return `모델 이름을 찾지 못했어요. 설정의 모델을 다른 이름으로 바꿔 보세요. 지금 모델: ${model} (404)`;
+    if (status === 429) return '사용 한도(요금·무료 할당량)에 걸렸어요. 잠시 뒤에 다시 하거나 결제 정보를 확인해 주세요. (429)';
+    if (status === 400 && detail) return `요청을 받아들이지 못했어요: ${detail}`;
+    if (status >= 500) return `AI 쪽 서버에 문제가 생겼어요. 잠시 뒤 다시 해 보세요. (${status})`;
+    return `답을 받지 못했어요 (${status})${detail ? ': ' + detail.slice(0, 160) : ''}`;
+  }
+
+  function sseLines(buffer) {
+    // 'data: {...}\n\n' 덩어리를 잘라 준다
+    const out = [];
+    let idx;
+    while ((idx = buffer.indexOf('\n\n')) >= 0) {
+      const chunk = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      out.push(chunk);
+    }
+    return [out, buffer];
+  }
+
+  /**
+   * 스트리밍으로 답을 받는다.
+   * onDelta(text) 로 조각조각 넘겨 준다.
+   */
+  async function streamAnswer({ system, user, maxTokens, onDelta, signal }) {
+    const provider = state.settings.provider;
+    const key = currentKey();
+    const model = currentModel();
+    if (!key) throw new Error('API 키가 없어요. 설정에서 키를 먼저 넣어 주세요.');
+
+    let url, headers, body;
+    const tokens = maxTokens || 2600;
+    if (provider === 'openai') {
+      url = 'https://api.openai.com/v1/chat/completions';
+      headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
+      body = {
+        model,
+        stream: true,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      };
+      if (/^(o\d|gpt-(5|6))/i.test(model)) body.max_completion_tokens = tokens;
+      else body.max_tokens = tokens;
+    } else if (provider === 'anthropic') {
+      url = 'https://api.anthropic.com/v1/messages';
+      headers = {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      };
+      body = { model, max_tokens: tokens, system, messages: [{ role: 'user', content: user }], stream: true };
+    } else {
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
+      headers = { 'Content-Type': 'application/json' };
+      body = {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig: { maxOutputTokens: tokens },
+      };
+    }
+
+    let res;
+    try {
+      res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw new Error('AI 서버에 연결하지 못했어요. 인터넷과 와이파이 차단을 먼저 확인해 주세요.' + localFileHint());
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(apiError(res.status, text, model));
+    }
+
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    let got = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let events;
+      [events, buf] = sseLines(buf);
+      for (const ev of events) {
+        for (const line of ev.split('\n')) {
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === '[DONE]') continue;
+          let j;
+          try { j = JSON.parse(data); } catch (e) { continue; }
+          let piece = '';
+          if (provider === 'openai') {
+            piece = (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content) || '';
+            if (j.choices && j.choices[0] && j.choices[0].finish_reason === 'length') got += '\n\n(분량이 길어 끝까지 쓰지 못했어요. "이어서"라고 물어보세요.)';
+          } else if (provider === 'anthropic') {
+            if (j.type === 'content_block_delta' && j.delta) piece = j.delta.text || '';
+            if (j.type === 'error' && j.error) throw new Error('AI 오류: ' + (j.error.message || '알 수 없는 오류'));
+          } else {
+            const cand = j.candidates && j.candidates[0];
+            if (cand && cand.content && cand.content.parts) piece = cand.content.parts.map((p) => p.text || '').join('');
+            if (j.error) throw new Error('AI 오류: ' + (j.error.message || '알 수 없는 오류'));
+          }
+          if (piece) { got += piece; onDelta(piece, got); }
+        }
+      }
+    }
+    if (!got.trim()) throw new Error('답이 비어 있어요. 모델 이름과 키를 확인하고 다시 해 보세요.');
+    return got;
+  }
+
+  /* ────────────────────────── 사주 상담 ────────────────────────── */
+  function collectPeople(container) {
+    const nodes = peopleIn(container);
+    const list = [];
+    for (const node of nodes) {
+      const p = readPerson(node);
+      if (p.error) return { error: p.error };
+      list.push(p);
+    }
+    if (!list.length) return { error: '생년월일을 넣어 주세요.' };
+    return { people: list };
+  }
+
+  function needsPair(kind) { return kind === 'love' || kind === 'family' || kind === 'business'; }
+  function minPeople(kind) { return needsPair(kind) ? 2 : 1; }
+
+  function syncAddButtons(container, addWrap, kind) {
+    const n = peopleIn(container).length;
+    const max = kind === 'family' ? 4 : 2;
+    if (addWrap) addWrap.hidden = !needsPair(kind);
+    const btn = $('button', addWrap || document.createElement('div'));
+    if (btn) btn.disabled = n >= max;
+  }
+
+  function addPerson(container, addWrap, kind) {
+    const max = kind === 'family' ? 4 : 2;
+    if (peopleIn(container).length >= max) { toast('사람은 ' + max + '명까지 넣을 수 있어요.'); return; }
+    container.insertAdjacentHTML('beforeend', personHTML(peopleIn(container).length, PERSON_LABELS[peopleIn(container).length]));
+    renumber(container);
+    syncAddButtons(container, addWrap, kind);
+  }
+
+  function ensurePeopleCount(container, addWrap, kind) {
+    const want = minPeople(kind);
+    const cur = peopleIn(container).length;
+    if (cur < want) {
+      for (let i = cur; i < want; i++) addPerson(container, addWrap, kind);
+    }
+    syncAddButtons(container, addWrap, kind);
+  }
+
+  function analyzePeople(list) {
+    const S = window.Saju;
+    return list.map((p) => S.analyze(p));
+  }
+
+  async function runSaju(chartOnly) {
+    const kindSel = $('#sajuKind');
+    const kind = kindSel.value;
+    const got = collectPeople($('#sajuPeople'));
+    if (got.error) { toast(got.error); return; }
+    let people;
+    try {
+      people = analyzePeople(got.people);
+    } catch (e) { toast(e.message || '생년월일을 확인해 주세요.'); return; }
+
+    const concern = $('#sajuConcern').value.trim();
+    const brief = window.Saju.buildBrief(people, kind);
+    const pairs = people.length > 1 ? [window.Saju.pairReading(people[0], people[1], kind === 'family' ? 'family' : kind === 'business' ? 'business' : 'love')] : [];
+
+    state.saju = { kind, people: got.people, analyses: people, brief, concern, answer: '', followups: [], pairs: pairs[0] || null };
+    state.recordId = null;
+
+    // 화면 먼저
+    $('#sajuEmpty').hidden = true;
+    $('#sajuBody').hidden = false;
+    $('#sajuTitle').textContent = `${people.map((p) => p.name || '손님').join(' · ')} 사주 풀이`;
+    $('#sajuChartBox').innerHTML = people.map(chartHTML).join('<hr class="soft" />');
+    $('#sajuPairBox').hidden = !pairs.length;
+    $('#sajuPairBox').innerHTML = pairHTML(pairs);
+    $('#sajuAnswer').innerHTML = '<p class="note">풀이를 준비하고 있어요…</p>';
+    $('#sajuFollowForm').hidden = true;
+    $('#sajuFollowLog').innerHTML = '';
+    showResult('saju');
+    if (window.innerWidth < 981) $('#view-saju').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    if (chartOnly) {
+      $('#sajuAnswer').innerHTML = '<p class="note">만세력만 먼저 봤어요. 아래 <b>풀이 시작</b>을 누르면 상담문을 써 드려요.</p>';
+      return;
+    }
+
+    if (!hasKey()) {
+      renderBasicSaju(state.saju);
+      return;
+    }
+    await generateSajuAnswer(state.saju);
+    await saveRecord('saju');
+  }
+
+  function renderBasicSaju(st) {
+    const box = $('#sajuAnswer');
+    const S = window.Saju;
+    const sections = S.basicReading(st.analyses[0]);
+    const head = `<div class="basic-note">아직 <b>API 키</b>를 넣지 않아서, 만세력으로 바로 만드는 <b>기본 풀이</b>를 보여 드려요. AI 깊은 풀이는 <button class="link" id="basicOpenSet">설정</button>에서 키를 넣으면 나옵니다.</div>`;
+    box.innerHTML = head + sections.map((s) => `<h2>${esc(s.title)}</h2><p>${esc(s.body)}</p>`).join('') +
+      (st.pairs ? `<h2>💞 궁합 참고</h2><p>${esc(st.pairs.items.map((x) => x.easy).join(' '))}</p>` : '');
+    const b = $('#basicOpenSet');
+    if (b) b.addEventListener('click', openSettings);
+    $('#sajuSave').disabled = false;
+  }
+
+  async function generateSajuAnswer(st) {
+    const ans = $('#sajuAnswer');
+    ans.innerHTML = '';
+    if (window.innerWidth < 981) ans.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const ctl = new AbortController();
+    state.stream = ctl;
+    showOverlay('사주를 풀고 있어요…');
+    let live = '';
+    try {
+      const system = window.Prompts.sajuSystem(st.kind);
+      const user = window.Prompts.sajuUser({ brief: st.brief, concern: st.concern, kind: st.kind });
+      live = await streamAnswer({
+        system, user, maxTokens: st.people.length > 1 ? 3600 : 2600, signal: ctl.signal,
+        onDelta: (piece, all) => { ans.innerHTML = renderMD(all) + '<span class="caret"></span>'; },
+      });
+      st.answer = live;
+      ans.innerHTML = renderMD(live);
+      showFollowup('saju');
+    } catch (e) {
+      if (e.name === 'AbortError') {
+        st.answer = live;
+        ans.innerHTML = renderMD(live) + '<p class="note">멈췄어요. 위 [다시 풀이]로 이어서 새로 쓸 수 있어요.</p>';
+      } else {
+        ans.innerHTML = `<p class="err">⚠️ ${esc(e.message)}</p><p class="note">키와 모델을 확인한 뒤 다시 해 보세요.</p>`;
+        const btn = el('button', 'btn ghost small', '다시 풀이');
+        btn.type = 'button';
+        btn.addEventListener('click', () => generateSajuAnswer(st));
+        ans.appendChild(btn);
+        appendSettingsLink(ans);
+      }
+    } finally {
+      state.stream = null;
+      hideOverlay();
+      $('#sajuSave').disabled = false;
+    }
+  }
+
+  function appendSettingsLink(box) {
+    const p = el('p', 'note');
+    p.innerHTML = 'AI 연결이 계속 안 되면 <button class="link" id="errOpenSet">설정</button>에서 키·모델을 확인해 주세요.';
+    box.appendChild(p);
+    const b = $('#errOpenSet', box);
+    if (b) b.addEventListener('click', openSettings);
+  }
+
+  function showFollowup(mode) {
+    const form = $('#sajuFollowForm');
+    if (mode === 'saju') form.hidden = false;
+  }
+
+  /* ────────────────────────── 타로 ────────────────────────── */
+  function spreadOf(id) { return window.Tarot.SPREADS[id]; }
+
+  function startTarotShuffle(mode) {
+    const spreadId = mode === 'tarot' ? $('#tarotSpread').value : $('#mixedSpread').value;
+    const spread = spreadOf(spreadId);
+    const story = mode === 'tarot' ? $('#tarotStory').value.trim() : $('#mixedConcern').value.trim();
+    const question = mode === 'tarot' ? $('#tarotQ').value.trim() : '';
+    let pathOpts = null;
+    if (spreadId === 'path') {
+      const a = $('#tarotPathA').value.trim(), b = $('#tarotPathB').value.trim();
+      if (!a || !b) { toast('두 선택지를 적어 주세요.'); return; }
+      pathOpts = { a, b };
+    }
+
+    let people = null;
+    if (mode === 'mixed') {
+      const got = collectPeople($('#mixedPeople'));
+      if (got.error) { toast(got.error); return; }
+      try { people = analyzePeople(got.people); } catch (e) { toast(e.message); return; }
+    }
+
+    const drawn = window.Tarot.draw(spread.cards);
+    const shuffled = window.Tarot.shuffle(window.Tarot.CARDS); // 화면에 깔 카드(78장)
+
+    const st = { mode, spread, spreadId, story, question, pathOpts, people, drawn, picked: [], deck: shuffled, answer: '', followups: [] };
+    if (mode === 'tarot') state.tarot = st; else state.mixed = st;
+    state.recordId = null;
+
+    if (mode === 'tarot') {
+      $('#tarotEmpty').hidden = true;
+      $('#tarotBody').hidden = false;
+      $('#tarotTitle').textContent = spread.name;
+      $('#tarotPicked').innerHTML = '';
+      $('#tarotAnswer').innerHTML = '';
+      $('#tarotFollowForm').hidden = true;
+      $('#tarotFollowLog').innerHTML = '';
+      renderCardStage(st, $('#tarotStage'));
+      showResult('tarot');
+    } else {
+      $('#mixedEmpty').hidden = true;
+      $('#mixedBody').hidden = false;
+      $('#mixedTitle').textContent = '사주 + 타로 통합 풀이';
+      $('#mixedPicked').innerHTML = '';
+      $('#mixedAnswer').innerHTML = '';
+      $('#mixedChartBox').innerHTML = people.map(chartHTML).join('<hr class="soft" />');
+      $('#mixedFollowForm').hidden = true;
+      $('#mixedFollowLog').innerHTML = '';
+      renderCardStage(st, $('#mixedStage'));
+      showResult('mixed');
+    }
+    if (window.innerWidth < 981) (mode === 'tarot' ? $('#view-tarot') : $('#view-mixed')).scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function renderCardStage(st, box) {
+    const n = st.spread.cards;
+    box.innerHTML = '';
+    const hint = el('p', 'stage-hint', `카드 ${n}장을 차례로 골라 주세요. (${st.picked.length}/${n})`);
+    box.appendChild(hint);
+    const grid = el('div', 'card-grid');
+    // 앞쪽 24장만 보여 주고, 고를 때마다 자리를 채운다 (폰에서 너무 길지 않게)
+    st.deck.slice(0, 18).forEach((card, i) => {
+      const b = el('button', 'card-back');
+      b.type = 'button';
+      b.setAttribute('aria-label', `카드 ${i + 1}`);
+      b.addEventListener('click', () => pickCard(st, i, b, box));
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+  }
+
+  function pickCard(st, idx, btn, box) {
+    const max = st.spread.cards;
+    if (st.picked.length >= max) return;
+    const card = st.deck[idx];
+    st.picked.push(card);
+    st.drawn[st.picked.length - 1] = { card, reversed: st.drawn[st.picked.length - 1] ? st.drawn[st.picked.length - 1].reversed : false };
+    btn.disabled = true;
+    btn.classList.add('picked');
+    const hint = $('.stage-hint', box);
+    if (hint) hint.textContent = `카드 ${max}장을 차례로 골라 주세요. (${st.picked.length}/${max})`;
+    renderPicked(st);
+    if (st.picked.length === max) {
+      if (hint) hint.textContent = '카드를 모두 골랐어요. 풀이를 시작할게요.';
+      setTimeout(() => {
+        box.innerHTML = '';
+        const picked = st.mode === 'tarot' ? $('#tarotPicked') : $('#mixedPicked');
+        picked.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        beginTarotReading(st);
+      }, 420);
+    }
+  }
+
+  function renderPicked(st) {
+    const box = st.mode === 'tarot' ? $('#tarotPicked') : $('#mixedPicked');
+    box.innerHTML = st.picked.map((card, i) => {
+      const d = st.drawn[i];
+      const v = window.Tarot.view(d);
+      const pos = st.spread.positions[i];
+      return `<div class="card-face ${v.reversed ? 'rev' : ''}">
+        <div class="cf-pos">${esc(pos.name)}</div>
+        <div class="cf-sym">${v.symbol}</div>
+        <div class="cf-name">${esc(card.name)}</div>
+        ${v.reversed ? '<div class="cf-rev">역</div>' : ''}
+        <div class="cf-key">${esc(v.keywords.split(',').slice(0, 2).join(' · '))}</div>
+      </div>`;
+    }).join('');
+  }
+
+  async function beginTarotReading(st) {
+    const isTarot = st.mode === 'tarot';
+    const ans = isTarot ? $('#tarotAnswer') : $('#mixedAnswer');
+    const S = window.Tarot;
+
+    // 카드 뽑은 순서대로 방향을 다시 정해 준다 (화면에 보이는 그대로)
+    st.drawn = st.picked.map((card, i) => ({ card, reversed: (st.drawn[i] || {}).reversed || false }));
+
+    // 자료 만들기
+    const cardsText = st.spread.positions.map((pos, i) => {
+      const d = st.drawn[i];
+      const m = S.meaning(d.card, d.reversed, pos.field);
+      return `- ${pos.name}: ${d.card.name}${d.reversed ? ' (역방향)' : ''} — ${m}`;
+    }).join('\n');
+
+    if (!hasKey()) {
+      // 키가 없으면 카드 뜻을 그대로 보여 준다
+      ans.innerHTML = `<div class="basic-note">API 키를 넣으면 AI가 이 카드들로 상담문을 써 줍니다. 지금은 카드 뜻만 보여 드려요.</div>` +
+        st.spread.positions.map((pos, i) => {
+          const d = st.drawn[i];
+          return `<div class="card-basic"><h3>${esc(pos.name)} — ${esc(d.card.name)}${d.reversed ? ' (역방향)' : ''}</h3>
+            <p><b>${esc(S.keywords(d.card, d.reversed))}</b></p>
+            <p>${esc(S.meaning(d.card, d.reversed, pos.field))}</p>
+            <p class="hint">${esc(S.meaning(d.card, d.reversed, 'advice'))}</p></div>`;
+        }).join('');
+      appendSettingsLink(ans);
+      return;
+    }
+
+    showOverlay(isTarot ? '카드를 읽고 있어요…' : '사주와 카드를 함께 보고 있어요…');
+    ans.innerHTML = '';
+    const ctl = new AbortController();
+    state.stream = ctl;
+    let live = '';
+    try {
+      let system, user;
+      if (isTarot) {
+        system = window.Prompts.tarotSystem();
+        user = window.Prompts.tarotUser({
+          spread: withPathNames(st), drawn: st.drawn, story: st.story, question: st.question,
+        });
+      } else {
+        st.brief = window.Saju.buildBrief(st.people, 'counsel');
+        system = window.Prompts.mixedSystem('counsel');
+        user = window.Prompts.mixedUser({
+          brief: st.brief, concern: st.story, kind: 'counsel', spread: withPathNames(st), drawn: st.drawn, story: st.story, question: '',
+        });
+      }
+      st.userPrompt = user;
+      live = await streamAnswer({
+        system, user, maxTokens: isTarot ? 1800 : 3000, signal: ctl.signal,
+        onDelta: (p, all) => { ans.innerHTML = renderMD(all) + '<span class="caret"></span>'; },
+      });
+      st.answer = live;
+      ans.innerHTML = renderMD(live);
+      const form = isTarot ? $('#tarotFollowForm') : $('#mixedFollowForm');
+      form.hidden = false;
+    } catch (e) {
+      if (e.name === 'AbortError') {
+        st.answer = live;
+        ans.innerHTML = renderMD(live) + '<p class="note">멈췄어요.</p>';
+      } else {
+        ans.innerHTML = `<p class="err">⚠️ ${esc(e.message)}</p>`;
+        const btn = el('button', 'btn ghost small', '다시 풀이');
+        btn.type = 'button';
+        btn.addEventListener('click', () => beginTarotReading(st));
+        ans.appendChild(btn);
+        appendSettingsLink(ans);
+      }
+    } finally {
+      state.stream = null;
+      hideOverlay();
+      if (st.answer) await saveRecord(st.mode);
+    }
+  }
+
+  function withPathNames(st) {
+    if (!st.pathOpts) return st.spread;
+    const pos = st.spread.positions.map((p) => ({ ...p }));
+    if (pos[1]) pos[1].name = `첫째 갈래 — '${st.pathOpts.a}'를 고르면`;
+    if (pos[2]) pos[2].name = `둘째 갈래 — '${st.pathOpts.b}'를 고르면`;
+    return { ...st.spread, positions: pos };
+  }
+
+  /* ────────────────────────── 추가 질문 ────────────────────────── */
+  async function askFollowup(mode, question) {
+    const st = mode === 'saju' ? state.saju : mode === 'tarot' ? state.tarot : state.mixed;
+    if (!st || !st.answer) { toast('먼저 풀이를 받아 주세요.'); return; }
+    if (!hasKey()) { toast('추가 질문은 API 키를 넣어야 쓸 수 있어요.'); openSettings(); return; }
+
+    const log = $(mode === 'saju' ? '#sajuFollowLog' : mode === 'tarot' ? '#tarotFollowLog' : '#mixedFollowLog');
+    const item = el('div', 'fu-item');
+    item.innerHTML = `<div class="fu-q">Q. ${esc(question)}</div><div class="fu-a"><p class="note">답을 쓰고 있어요…</p></div>`;
+    log.appendChild(item);
+    item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+    const brief = mode === 'saju' ? st.brief : st.userPrompt || st.brief;
+    const ctl = new AbortController();
+    state.stream = ctl;
+    try {
+      const system = window.Prompts.followupSystem(mode === 'tarot' ? 'tarot' : 'saju');
+      const user = window.Prompts.followupUser({
+        brief, firstAnswer: st.answer, history: st.followups, question, mode,
+      });
+      const answer = await streamAnswer({
+        system, user, maxTokens: 1400, signal: ctl.signal,
+        onDelta: (p, all) => { $('.fu-a', item).innerHTML = renderMD(all) + '<span class="caret"></span>'; },
+      });
+      st.followups.push({ q: question, a: answer });
+      $('.fu-a', item).innerHTML = renderMD(answer);
+      await saveRecord(mode);
+    } catch (e) {
+      if (e.name === 'AbortError') { $('.fu-a', item).innerHTML = '<p class="note">멈췄어요.</p>'; }
+      else $('.fu-a', item).innerHTML = `<p class="err">⚠️ ${esc(e.message)}</p>`;
+    } finally {
+      state.stream = null;
+    }
+  }
+
+  /* ────────────────────────── 기록 ────────────────────────── */
+  function records() { return store.get(K.history, []); }
+
+  function describeRecord(rec) {
+    if (rec.mode === 'tarot') return rec.spreadName || '타로 풀이';
+    return { counsel: '고민 상담', personal: '개인 사주', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너' }[rec.kind] || '사주 풀이';
+  }
+
+  function recordTitle(rec) {
+    if (rec.mode === 'tarot') {
+      const story = (rec.concern || '').replace(/\s+/g, ' ').trim();
+      const spread = rec.spreadName || '타로 풀이';
+      if (story) return `${spread} · ${story.slice(0, 26)}${story.length > 26 ? '…' : ''}`;
+      return `${spread} · 카드 ${(rec.cards || []).length}장`;
+    }
+    const names = (rec.people || []).map((p) => p.name || '손님').join(' · ');
+    return `${names} — ${describeRecord(rec)}`;
+  }
+
+  async function saveRecord(mode) {
+    const st = mode === 'saju' ? state.saju : mode === 'tarot' ? state.tarot : state.mixed;
+    if (!st || !st.answer) return;
+    const list = records();
+    let rec = state.recordId ? list.find((r) => r.id === state.recordId) : null;
+    const now = new Date();
+    const payload = {
+      id: rec ? rec.id : uid(),
+      at: rec ? rec.at : now.toISOString(),
+      updated: now.toISOString(),
+      mode,
+      kind: st.kind || 'counsel',
+      people: (st.people || st.analyses || []).map((p) => (p.input ? p.input : p)),
+      concern: st.concern || st.story || '',
+      answer: st.answer,
+      followups: st.followups || [],
+      brief: st.brief || '',
+      userPrompt: st.userPrompt || '',
+      spreadName: st.spread ? st.spread.name : '',
+      cards: (st.drawn || []).map((d, i) => ({ name: d.card.name, reversed: d.reversed, position: st.spread ? st.spread.positions[i].name : '' })),
+    };
+    if (rec) Object.assign(rec, payload);
+    else { list.unshift(payload); rec = payload; }
+    state.recordId = rec.id;
+    // 60개까지만 (오래된 것부터 정리)
+    while (list.length > 60) list.pop();
+    if (!store.set(K.history, list)) {
+      list.splice(50);
+      store.set(K.history, list);
+      toast('기록이 많아 오래된 것을 정리했어요.');
+    }
+  }
+
+  function renderHistory() {
+    const box = $('#histList');
+    const q = ($('#histSearch').value || '').trim().toLowerCase();
+    const list = records().filter((r) => {
+      if (!q) return true;
+      return [recordTitle(r), r.concern, r.answer].filter(Boolean).join(' ').toLowerCase().includes(q);
+    });
+    if (!list.length) {
+      box.innerHTML = '<p class="empty-sub" style="text-align:center;padding:24px 0">아직 저장된 상담이 없어요. 풀이를 받으면 자동으로 저장돼요.</p>';
+    } else {
+      box.innerHTML = list.map((r) => {
+        const d = new Date(r.at);
+        const when = `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+        const preview = (r.answer || '').replace(/[#*]/g, '').slice(0, 120);
+        return `<div class="hist-item" data-id="${r.id}">
+          <div class="hist-top"><span>${when}</span><span class="chip">${esc(describeRecord(r))}</span>
+            <button class="hist-del" data-del="${r.id}" title="지우기">✕</button></div>
+          <div class="hist-title">${esc(recordTitle(r))}</div>
+          <div class="hist-preview">${esc(preview)}</div>
+        </div>`;
+      }).join('');
+    }
+    $('#histNote').textContent = `이 기기에 ${records().length}건이 저장돼 있어요. 백업 파일로 다른 기기에 옮길 수 있습니다.`;
+  }
+
+  function openRecord(id) {
+    const rec = records().find((r) => r.id === id);
+    if (!rec) return;
+    state.recordId = rec.id;
+    if (rec.mode === 'saju') {
+      setMode('saju');
+      $('#sajuKind').value = rec.kind || 'counsel';
+      initPeople($('#sajuPeople'), Math.max(1, (rec.people || []).length));
+      peopleIn($('#sajuPeople')).forEach((n, i) => fillPerson(n, rec.people[i]));
+      $('#sajuConcern').value = rec.concern || '';
+      try {
+        const analyses = analyzePeople(rec.people);
+        state.saju = { kind: rec.kind, people: rec.people, analyses, brief: rec.brief, concern: rec.concern, answer: rec.answer, followups: rec.followups || [], pairs: null };
+        $('#sajuEmpty').hidden = true;
+        $('#sajuBody').hidden = false;
+        $('#sajuTitle').textContent = `${analyses.map((p) => p.name || '손님').join(' · ')} 사주 풀이`;
+        $('#sajuChartBox').innerHTML = analyses.map(chartHTML).join('<hr class="soft" />');
+        $('#sajuPairBox').hidden = true;
+        $('#sajuAnswer').innerHTML = renderMD(rec.answer);
+        $('#sajuFollowForm').hidden = false;
+        renderFollowLog('saju', rec.followups || []);
+        showResult('saju');
+      } catch (e) { toast('기록을 여는 중 문제가 생겼어요: ' + e.message); }
+    } else if (rec.mode === 'tarot') {
+      setMode('tarot');
+      $('#tarotStory').value = rec.concern || '';
+      const spread = Object.values(window.Tarot.SPREADS).find((s) => s.name === rec.spreadName) || window.Tarot.SPREADS.three;
+      $('#tarotSpread').value = spread.id;
+      const drawn = (rec.cards || []).map((c) => ({ card: window.Tarot.CARDS.find((x) => x.name === c.name) || window.Tarot.CARDS[0], reversed: c.reversed }));
+      state.tarot = { mode: 'tarot', spread, spreadId: spread.id, story: rec.concern, question: '', pathOpts: null, people: null, drawn, picked: drawn.map((d) => d.card), deck: [], answer: rec.answer, followups: rec.followups || [], userPrompt: rec.userPrompt };
+      $('#tarotEmpty').hidden = true;
+      $('#tarotBody').hidden = false;
+      $('#tarotTitle').textContent = spread.name;
+      $('#tarotStage').innerHTML = '';
+      renderPicked(state.tarot);
+      $('#tarotAnswer').innerHTML = renderMD(rec.answer);
+      $('#tarotFollowForm').hidden = false;
+      renderFollowLog('tarot', rec.followups || []);
+      showResult('tarot');
+    } else {
+      setMode('mixed');
+      $('#mixedKind').value = rec.kind || 'counsel';
+      initPeople($('#mixedPeople'), Math.max(1, (rec.people || []).length));
+      peopleIn($('#mixedPeople')).forEach((n, i) => fillPerson(n, rec.people[i]));
+      $('#mixedConcern').value = rec.concern || '';
+      const spread = Object.values(window.Tarot.SPREADS).find((s) => s.name === rec.spreadName) || window.Tarot.SPREADS.three;
+      $('#mixedSpread').value = spread.id;
+      const drawn = (rec.cards || []).map((c) => ({ card: window.Tarot.CARDS.find((x) => x.name === c.name) || window.Tarot.CARDS[0], reversed: c.reversed }));
+      state.mixed = { mode: 'mixed', spread, spreadId: spread.id, story: rec.concern, question: '', people: null, drawn, picked: drawn.map((d) => d.card), answer: rec.answer, followups: rec.followups || [], brief: rec.brief, userPrompt: rec.userPrompt };
+      $('#mixedEmpty').hidden = true;
+      $('#mixedBody').hidden = false;
+      $('#mixedTitle').textContent = '사주 + 타로 통합 풀이';
+      $('#mixedStage').innerHTML = '';
+      renderPicked(state.mixed);
+      $('#mixedChartBox').innerHTML = (rec.people || []).length ? analyzePeople(rec.people).map(chartHTML).join('<hr class="soft" />') : '';
+      $('#mixedAnswer').innerHTML = renderMD(rec.answer);
+      $('#mixedFollowForm').hidden = false;
+      renderFollowLog('mixed', rec.followups || []);
+      showResult('mixed');
+    }
+  }
+
+  function renderFollowLog(mode, list) {
+    const box = $(mode === 'saju' ? '#sajuFollowLog' : mode === 'tarot' ? '#tarotFollowLog' : '#mixedFollowLog');
+    box.innerHTML = list.map((f) => `<div class="fu-item"><div class="fu-q">Q. ${esc(f.q)}</div><div class="fu-a">${renderMD(f.a)}</div></div>`).join('');
+  }
+
+  function exportJSON() {
+    const data = {
+      app: 'sajutaro-pwa',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      shop: state.settings.shop,
+      records: records(),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    download(blob, `상담기록_${todayStr()}.json`);
+    toast('기록 파일을 내려받았어요. (API 키는 들어 있지 않아요)');
+  }
+
+  function exportRecordTXT(rec) {
+    const lines = [];
+    lines.push(`[${state.settings.shop || '상담실'}] ${describeRecord(rec)}`);
+    lines.push(new Date(rec.at).toLocaleString('ko-KR'));
+    if (rec.people && rec.people.length) {
+      lines.push('');
+      lines.push('· 손님 정보');
+      rec.people.forEach((p) => lines.push(`  - ${p.name || '이름 없음'} (${p.gender}, ${p.calendar === 'lunar' ? '음력' : '양력'} ${p.year}.${p.month}.${p.day}${p.hourUnknown ? ' 시간 모름' : ` ${pad2(p.hour)}:${pad2(p.minute)}`})`));
+    }
+    if (rec.concern) { lines.push(''); lines.push('· 고민'); lines.push(rec.concern); }
+    if (rec.cards && rec.cards.length) {
+      lines.push(''); lines.push('· 카드');
+      rec.cards.forEach((c) => lines.push(`  - ${c.position}: ${c.name}${c.reversed ? ' (역방향)' : ''}`));
+    }
+    lines.push(''); lines.push('· 풀이'); lines.push(rec.answer || '');
+    (rec.followups || []).forEach((f) => { lines.push(''); lines.push('Q. ' + f.q); lines.push(f.a); });
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    download(blob, `상담_${todayStr()}.txt`);
+  }
+
+  /** 오늘 날짜(한국 기준) — 파일 이름에 쓴다 */
+  function todayStr() {
+    const t = window.Saju.todayKST();
+    return `${t.year}-${pad2(t.month)}-${pad2(t.day)}`;
+  }
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  async function importJSON(file) {
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      const incoming = Array.isArray(data) ? data : data.records;
+      if (!Array.isArray(incoming)) throw new Error('기록 파일 형식이 아니에요.');
+      const list = records();
+      let added = 0;
+      for (const r of incoming) {
+        if (!r || !r.answer) continue;
+        if (list.some((x) => x.id === r.id)) continue;
+        list.push(r); added++;
+      }
+      list.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      store.set(K.history, list.slice(0, 120));
+      renderHistory();
+      toast(`${added}건을 가져왔어요.`);
+    } catch (e) {
+      toast('가져오지 못했어요: ' + e.message);
+    }
+  }
+
+  /* ────────────────────────── 설정 화면 ────────────────────────── */
+  function openSettings() {
+    $('#setShop').value = state.settings.shop || '';
+    $('#setFont').value = String(state.settings.font || 1);
+    $('#setProvider').value = state.settings.provider || 'openai';
+    syncProviderUI();
+    $('#setTestMsg').textContent = '';
+    if (typeof $('#dlgSettings').showModal === 'function') $('#dlgSettings').showModal();
+    else $('#dlgSettings').setAttribute('open', '');
+  }
+
+  function syncProviderUI() {
+    const p = $('#setProvider').value;
+    const key = state.keys[p] || '';
+    $('#setKey').value = key;
+    $('#setKey').placeholder = PROVIDER_KEY_HINT[p] || '';
+    $('#setKeyHint').textContent = '';
+    $('#setKeyState').textContent = key ? `저장된 ${PROVIDER_LABEL[p]} 키: ${maskKey(key)} · 바꾸려면 새로 넣어 주세요.` : `아직 ${PROVIDER_LABEL[p]} 키가 없어요.`;
+    const sel = $('#setModel');
+    const defaults = MODEL_CHOICES[p] || [];
+    sel.innerHTML = defaults.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+    const cur = state.settings.model[p] || MODEL_DEFAULT[p];
+    if (cur && !defaults.includes(cur)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(cur)}">${esc(cur)} (직접 넣음)</option>`);
+    sel.value = cur;
+    $('#setModelCustom').value = defaults.includes(cur) ? '' : cur;
+    $('#setModelCustom').placeholder = `직접 넣기 (기본 ${MODEL_DEFAULT[p]})`;
+  }
+
+  function maskKey(k) {
+    if (!k) return '';
+    if (k.length <= 10) return k.slice(0, 2) + '••••';
+    return k.slice(0, 6) + '••••' + k.slice(-4);
+  }
+
+  async function testConnection() {
+    const msg = $('#setTestMsg');
+    const provider = $('#setProvider').value;
+    const key = $('#setKey').value.trim() || state.keys[provider] || '';
+    const model = ($('#setModelCustom').value.trim() || $('#setModel').value || MODEL_DEFAULT[provider]);
+    if (!key) { msg.textContent = '키를 먼저 넣어 주세요.'; return; }
+    msg.textContent = '확인 중…';
+    try {
+      const prevSettings = { ...state.settings };
+      const prevKeys = { ...state.keys };
+      state.settings.provider = provider;
+      state.keys[provider] = key;
+      state.settings.model = { ...state.settings.model, [provider]: model };
+      let reply = '';
+      await streamAnswer({
+        system: '너는 연결 확인용 도우미다. 다른 말 없이 "연결됐어요"라고만 답한다.',
+        user: '연결 확인',
+        maxTokens: 40,
+        onDelta: (p, all) => { reply = all; },
+      });
+      msg.textContent = `✅ 연결됐어요 (${PROVIDER_LABEL[provider]} · ${model})`;
+      state.settings = prevSettings;
+      state.keys = prevKeys;
+    } catch (e) {
+      msg.textContent = '⚠️ ' + e.message;
+    }
+  }
+
+  function saveSettingsFromDialog() {
+    state.settings.shop = $('#setShop').value.trim() || '운명상담실';
+    state.settings.font = Number($('#setFont').value) || 1;
+    const p = $('#setProvider').value;
+    state.settings.provider = p;
+    const key = $('#setKey').value.trim();
+    if (key) state.keys[p] = key;
+    const custom = $('#setModelCustom').value.trim();
+    state.settings.model = { ...state.settings.model, [p]: custom || $('#setModel').value || MODEL_DEFAULT[p] };
+    saveSettings();
+    toast('설정을 저장했어요.');
+    $('#dlgSettings').close();
+  }
+
+  /* ────────────────────────── 이벤트 연결 ────────────────────────── */
+  function bind() {
+    // 잠금
+    $('#gateForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('#gateMsg');
+      const code = $('#gateCode').value;
+      msg.textContent = '확인하고 있어요…';
+      msg.className = 'gate-msg';
+      const hit = await checkCode(code);
+      if (!hit) {
+        msg.textContent = '코드가 맞지 않아요. 다시 확인해 주세요.';
+        return;
+      }
+      state.unlocked = { tier: hit.tier, h: hit.hash, at: new Date().toISOString() };
+      store.set(K.unlocked, state.unlocked);
+      msg.textContent = '확인됐어요. 들어갑니다.';
+      msg.className = 'gate-msg ok';
+      setTimeout(() => enterApp(), 260);
+    });
+
+    // 모드 이동
+    $$('.mode-tab').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.mode)));
+    $$('.tab-btn').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.mode)));
+
+    // 설정
+    $('#btnSettings').addEventListener('click', openSettings);
+    $('#keyBannerBtn').addEventListener('click', openSettings);
+    $('#setClose').addEventListener('click', () => $('#dlgSettings').close());
+    $('#setSave').addEventListener('click', saveSettingsFromDialog);
+    $('#setProvider').addEventListener('change', syncProviderUI);
+    $('#setModel').addEventListener('change', () => { $('#setModelCustom').value = ''; });
+    $('#setTest').addEventListener('click', testConnection);
+    $('#setModelRefresh').addEventListener('click', refreshModelList);
+
+    // 기록
+    $('#btnHistory').addEventListener('click', () => setMode('history'));
+    $('#histSearch').addEventListener('input', renderHistory);
+    $('#histExport').addEventListener('click', exportJSON);
+    $('#histImport').addEventListener('click', () => $('#histFile').click());
+    $('#histFile').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) importJSON(f);
+      e.target.value = '';
+    });
+    $('#histList').addEventListener('click', (e) => {
+      const del = e.target.closest('.hist-del');
+      if (del) {
+        e.stopPropagation();
+        const id = del.dataset.del;
+        if (!confirm('이 상담 기록을 지울까요? 되돌릴 수 없어요.')) return;
+        const list = records().filter((r) => r.id !== id);
+        store.set(K.history, list);
+        if (state.recordId === id) state.recordId = null;
+        renderHistory();
+        toast('지웠어요.');
+        return;
+      }
+      const item = e.target.closest('.hist-item');
+      if (item) openRecord(item.dataset.id);
+    });
+
+    // 사주
+    $('#sajuKind').addEventListener('change', () => {
+      ensurePeopleCount($('#sajuPeople'), $('#sajuAddWrap'), $('#sajuKind').value);
+    });
+    $('#sajuAddPerson').addEventListener('click', () => addPerson($('#sajuPeople'), $('#sajuAddWrap'), $('#sajuKind').value));
+    $('#sajuGo').addEventListener('click', () => runSaju());
+    $('#sajuChart').addEventListener('click', () => runSaju(true));
+    $('#sajuBack').addEventListener('click', () => hideResult('saju'));
+    $('#sajuCopy').addEventListener('click', () => copyAnswer(state.saju));
+    $('#sajuSave').addEventListener('click', async () => { await saveRecord('saju'); toast('기록에 저장했어요.'); });
+    $('#sajuFollowForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('#sajuFollow').value.trim();
+      if (!v) return;
+      $('#sajuFollow').value = '';
+      askFollowup('saju', v);
+    });
+
+    // 타로
+    $('#tarotSpread').addEventListener('change', () => {
+      const s = window.Tarot.SPREADS[$('#tarotSpread').value];
+      $('#tarotSpreadHint').textContent = s.desc;
+      $('#tarotPathWrap').hidden = s.id !== 'path';
+    });
+    $('#tarotSpreadHint').textContent = window.Tarot.SPREADS[$('#tarotSpread').value].desc;
+    $('#tarotShuffle').addEventListener('click', () => startTarotShuffle('tarot'));
+    $('#tarotReset').addEventListener('click', () => resetTarotView('tarot'));
+    $('#tarotBack').addEventListener('click', () => hideResult('tarot'));
+    $('#tarotCopy').addEventListener('click', () => copyAnswer(state.tarot));
+    $('#tarotSave').addEventListener('click', async () => { await saveRecord('tarot'); toast('기록에 저장했어요.'); });
+    $('#tarotFollowForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('#tarotFollow').value.trim();
+      if (!v) return;
+      $('#tarotFollow').value = '';
+      askFollowup('tarot', v);
+    });
+
+    // 통합
+    $('#mixedKind').addEventListener('change', () => ensurePeopleCount($('#mixedPeople'), $('#mixedAddWrap'), $('#mixedKind').value));
+    $('#mixedAddPerson').addEventListener('click', () => addPerson($('#mixedPeople'), $('#mixedAddWrap'), $('#mixedKind').value));
+    $('#mixedShuffle').addEventListener('click', () => startTarotShuffle('mixed'));
+    $('#mixedReset').addEventListener('click', () => resetTarotView('mixed'));
+    $('#mixedBack').addEventListener('click', () => hideResult('mixed'));
+    $('#mixedCopy').addEventListener('click', () => copyAnswer(state.mixed));
+    $('#mixedSave').addEventListener('click', async () => { await saveRecord('mixed'); toast('기록에 저장했어요.'); });
+    $('#mixedFollowForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('#mixedFollow').value.trim();
+      if (!v) return;
+      $('#mixedFollow').value = '';
+      askFollowup('mixed', v);
+    });
+
+    // 사람 삭제 (위임)
+    document.addEventListener('click', (e) => {
+      const del = e.target.closest('.person-del');
+      if (!del) return;
+      const person = del.closest('.person');
+      const box = person.parentElement;
+      if (peopleIn(box).length <= 1) return;
+      person.remove();
+      renumber(box);
+      const wrap = box.id === 'sajuPeople' ? $('#sajuAddWrap') : $('#mixedAddWrap');
+      syncAddButtons(box, wrap, box.id === 'sajuPeople' ? $('#sajuKind').value : $('#mixedKind').value);
+    });
+
+    // 시간 모름 체크 시 시간 비활성
+    document.addEventListener('change', (e) => {
+      if (!e.target.classList || !e.target.classList.contains('p-nohour')) return;
+      const person = e.target.closest('.person');
+      const t = $('.p-time', person);
+      if (t) { t.disabled = e.target.checked; if (e.target.checked) t.value = ''; }
+      setFieldMsg(person, 'time', '');
+    });
+
+    // 숫자로 치는 생년월일: 치는 동안 1985-04-15 모양으로 만들고, 8자리가 차면 바로 확인한다
+    document.addEventListener('input', (e) => {
+      const t = e.target;
+      if (!t.classList) return;
+      const person = t.closest ? t.closest('.person') : null;
+      if (!person) return;
+      const S = window.Saju;
+      if (t.classList.contains('p-date')) {
+        // 숫자만 친 경우(또는 우리가 하이픈을 넣은 모양)에만 자동으로 다듬는다.
+        // 1985-4-5 처럼 손님이 직접 나눠 쓴 값은 건드리지 않고, 칸을 나갈 때 정리한다.
+        let shaped = t.value;
+        if (looksAutoShapeable(t.value)) {
+          const before = String(t.value).slice(0, t.selectionStart == null ? 0 : t.selectionStart).replace(/[^0-9]/g, '').length;
+          shaped = S.formatBirthDateInput(t.value);
+          if (shaped !== t.value) {
+            t.value = shaped;
+            // 커서를 같은 자리에 두기 (숫자 개수 기준)
+            let idx = 0, seen = 0;
+            while (idx < shaped.length && seen < before) { if (/[0-9]/.test(shaped[idx])) seen++; idx++; }
+            try { t.setSelectionRange(idx, idx); } catch (err) { /* 커서 이동이 막히면 그냥 둔다 */ }
+          }
+        }
+        const digits = String(t.value).replace(/[^0-9]/g, '');
+        if (digits.length === 8) {
+          const d = S.parseBirthDate(t.value, { calendar: personCalendar(person) });
+          setFieldMsg(person, 'date', d.ok ? '' : d.error);
+        } else {
+          setFieldMsg(person, 'date', '');
+        }
+        return;
+      }
+      if (t.classList.contains('p-time')) setFieldMsg(person, 'time', '');
+    });
+
+    // 칸을 떠나면 모양을 정리하고, 틀린 값은 그 자리에서 한국어로 알려 준다
+    document.addEventListener('focusout', (e) => {
+      const t = e.target;
+      if (!t.classList || !t.closest) return;
+      const person = t.closest('.person');
+      if (!person) return;
+      const S = window.Saju;
+      if (t.classList.contains('p-date')) {
+        const d = S.parseBirthDate(t.value, { calendar: personCalendar(person) });
+        if (d.ok) { t.value = d.normalized; setFieldMsg(person, 'date', ''); }
+        else if (String(t.value).trim()) setFieldMsg(person, 'date', d.error);
+        return;
+      }
+      if (t.classList.contains('p-time')) {
+        const r = S.parseBirthTime(t.value);
+        if (r.ok) { t.value = r.normalized; setFieldMsg(person, 'time', ''); }
+        else if (String(t.value).trim()) setFieldMsg(person, 'time', r.error);
+      }
+    });
+
+    // 멈추기
+    $('#overlayStop').addEventListener('click', () => { if (state.stream) state.stream.abort(); hideOverlay(); });
+  }
+
+  function resetTarotView(mode) {
+    if (mode === 'tarot') {
+      state.tarot = null;
+      $('#tarotEmpty').hidden = false;
+      $('#tarotBody').hidden = true;
+      $('#tarotStage').innerHTML = '';
+      $('#tarotPicked').innerHTML = '';
+      $('#tarotAnswer').innerHTML = '';
+    } else {
+      state.mixed = null;
+      $('#mixedEmpty').hidden = false;
+      $('#mixedBody').hidden = true;
+      $('#mixedStage').innerHTML = '';
+      $('#mixedPicked').innerHTML = '';
+      $('#mixedAnswer').innerHTML = '';
+    }
+    state.recordId = null;
+  }
+
+  async function copyAnswer(st) {
+    if (!st || !st.answer) { toast('복사할 풀이가 없어요.'); return; }
+    try {
+      await navigator.clipboard.writeText(st.answer);
+      toast('풀이를 복사했어요.');
+    } catch (e) {
+      // 클립보드가 막힌 경우: 임시 입력으로 복사
+      const ta = document.createElement('textarea');
+      ta.value = st.answer;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast('풀이를 복사했어요.'); }
+      catch (err) { toast('복사하지 못했어요. 길게 눌러 선택해 주세요.'); }
+      ta.remove();
+    }
+  }
+
+  async function refreshModelList() {
+    const p = $('#setProvider').value;
+    const key = $('#setKey').value.trim() || state.keys[p] || '';
+    const box = $('#setTestMsg');
+    if (!key) { box.textContent = '키를 먼저 넣어 주세요.'; return; }
+    box.textContent = '모델 목록을 받아오는 중…';
+    try {
+      let url, headers;
+      if (p === 'openai') { url = 'https://api.openai.com/v1/models'; headers = { Authorization: 'Bearer ' + key }; }
+      else if (p === 'anthropic') { url = 'https://api.anthropic.com/v1/models?limit=40'; headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }; }
+      else { url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(key); headers = {}; }
+      const res = await fetch(url, { headers });
+      if (!res.ok) throw new Error(apiError(res.status, await res.text(), ''));
+      const j = await res.json();
+      const ids = (j.data || j.models || []).map((m) => m.id || (m.name || '').replace(/^models\//, '')).filter(Boolean);
+      if (!ids.length) throw new Error('목록이 비어 있어요.');
+      const sel = $('#setModel');
+      const cur = state.settings.model[p] || MODEL_DEFAULT[p];
+      sel.innerHTML = ids.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+      if (ids.includes(cur)) sel.value = cur;
+      box.textContent = `모델 ${ids.length}개를 받아왔어요.`;
+    } catch (e) {
+      box.textContent = '⚠️ ' + (e && e.message ? e.message : '목록을 받지 못했어요.') + localFileHint();
+    }
+  }
+
+  /* ────────────────────────── 시작 ────────────────────────── */
+  function enterApp() {
+    $('#gate').hidden = true;
+    $('#app').hidden = false;
+    applySettings();
+    applyTier(state.unlocked.tier);
+    setMode(state.mode || 'saju');
+    if (state.storageBlocked) toast('이 화면에서는 저장이 막혀 있어 보여요. 새로 열면 설정·기록이 사라질 수 있어요.', 5200);
+  }
+
+  function init() {
+    // ?mode=tarot 처럼 바로 열 수 있게 (홈 화면 바로가기)
+    const want = new URLSearchParams(location.search).get('mode');
+    if (want && ['saju', 'tarot', 'mixed', 'history'].includes(want)) state.mode = want;
+    initPeople($('#sajuPeople'), 1);
+    initPeople($('#mixedPeople'), 1);
+    $('#sajuAddWrap').hidden = true;
+    $('#mixedAddWrap').hidden = true;
+    bind();
+    applySettings();
+
+    // 저장이 막힌 화면(파일 뷰어·사생활 보호 모드)에서도 멈추지 않고, 그 사실만 알린다
+    if (!store.available) {
+      const warn = $('#storageWarn');
+      if (warn) warn.hidden = false;
+      state.storageBlocked = true;
+    }
+
+    if (state.unlocked && state.unlocked.tier) {
+      enterApp();
+    } else {
+      $('#gate').hidden = false;
+      setTimeout(() => $('#gateCode').focus(), 300);
+    }
+
+    // 서비스 워커(오프라인 셸) 등록
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW 등록 실패', e));
+      });
+    }
+
+    // 앱 설치 안내
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if ($('#installBtn')) return;
+      const b = el('button', 'icon-btn', '📲');
+      b.id = 'installBtn';
+      b.title = '홈 화면에 추가';
+      b.setAttribute('aria-label', '홈 화면에 추가');
+      b.appendChild(el('span', 'icon-label', '설치'));
+      b.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        b.remove();
+      });
+      $('.top-actions').appendChild(b);
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

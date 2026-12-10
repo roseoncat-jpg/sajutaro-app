@@ -1,0 +1,53 @@
+{
+  "name": "사주·타로 상담실",
+  "short_name": "사주상담",
+  "description": "사주 만세력과 타로 78장으로 보는 1인 상담실. 내 컴퓨터와 폰에서 바로 쓰는 웹앱.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#17111c",
+  "theme_color": "#17111c",
+  "categories": ["lifestyle", "productivity"],
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "사주 보기",
+      "short_name": "사주",
+      "url": "./?mode=saju"
+    },
+    {
+      "name": "타로 보기",
+      "short_name": "타로",
+      "url": "./?mode=tarot"
+    }
+  ]
+}

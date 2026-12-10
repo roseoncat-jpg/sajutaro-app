@@ -1,1 +1,0 @@
-# sajutaro-app
