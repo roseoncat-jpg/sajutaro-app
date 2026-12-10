@@ -59,7 +59,7 @@
 
   const state = {
     mode: 'saju',
-    settings: Object.assign({ shop: '운명상담실', provider: 'openai', model: {}, font: 1 }, store.get(K.settings, {})),
+    settings: Object.assign({ shop: '운명상담실', provider: 'openai', model: {}, font: 1, answerMode: 'chat' }, store.get(K.settings, {})),
     keys: Object.assign({ openai: '', anthropic: '', gemini: '' }, store.get(K.keys, {})),
     unlocked: store.get(K.unlocked, null),
     saju: null,
@@ -70,6 +70,7 @@
   };
   // 이전 버전 설정과 섞여도 안전하게
   if (!state.settings.model || typeof state.settings.model !== 'object') state.settings.model = {};
+  if (state.settings.answerMode !== 'phone' && state.settings.answerMode !== 'chat') state.settings.answerMode = 'chat';
 
   const MODEL_CHOICES = {
     openai: ['gpt-6-luna', 'gpt-6', 'gpt-5.6-sol', 'gpt-5.5', 'gpt-5'],
@@ -98,6 +99,19 @@
     document.documentElement.style.setProperty('--font-scale', String(state.settings.font || 1));
     $('#keyBanner').hidden = hasKey();
     document.title = (state.settings.shop || '사주·타로 상담실') + ' · 사주·타로 상담';
+    syncAskModeUI();
+  }
+
+  /* 답변 방식: chat(채팅에 붙여 넣기) / phone(전화로 말하듯) */
+  function askMode() { return state.settings.answerMode === 'phone' ? 'phone' : 'chat'; }
+  function setAskMode(mode) {
+    state.settings.answerMode = mode === 'phone' ? 'phone' : 'chat';
+    store.set(K.settings, state.settings);
+    syncAskModeUI();
+  }
+  function syncAskModeUI() {
+    const now = askMode();
+    $$('.ask-mode-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ask === now)));
   }
 
   /* ────────────────────────── SHA-256 (코드 검증) ────────────────────────── */
@@ -700,7 +714,7 @@
     showOverlay('사주를 풀고 있어요…');
     let live = '';
     try {
-      const system = window.Prompts.sajuSystem(st.kind);
+      const system = window.Prompts.sajuSystem(st.kind, askMode());
       const user = window.Prompts.sajuUser({ brief: st.brief, concern: st.concern, kind: st.kind });
       live = await streamAnswer({
         system, user, maxTokens: st.people.length > 1 ? 3600 : 2600, signal: ctl.signal,
@@ -887,13 +901,13 @@
     try {
       let system, user;
       if (isTarot) {
-        system = window.Prompts.tarotSystem();
+        system = window.Prompts.tarotSystem(askMode());
         user = window.Prompts.tarotUser({
           spread: withPathNames(st), drawn: st.drawn, story: st.story, question: st.question,
         });
       } else {
         st.brief = window.Saju.buildBrief(st.people, 'counsel');
-        system = window.Prompts.mixedSystem('counsel');
+        system = window.Prompts.mixedSystem('counsel', askMode());
         user = window.Prompts.mixedUser({
           brief: st.brief, concern: st.story, kind: 'counsel', spread: withPathNames(st), drawn: st.drawn, story: st.story, question: '',
         });
@@ -950,7 +964,7 @@
     const ctl = new AbortController();
     state.stream = ctl;
     try {
-      const system = window.Prompts.followupSystem(mode === 'tarot' ? 'tarot' : 'saju');
+      const system = window.Prompts.followupSystem(mode === 'tarot' ? 'tarot' : 'saju', askMode());
       const user = window.Prompts.followupUser({
         brief, firstAnswer: st.answer, history: st.followups, question, mode,
       });
@@ -1283,6 +1297,9 @@
     $$('.mode-tab').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.mode)));
     $$('.tab-btn').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.mode)));
 
+    // 답변 방식(채팅용/전화용) — 세 화면이 같은 설정을 함께 본다
+    $$('.ask-mode-btn').forEach((b) => b.addEventListener('click', () => setAskMode(b.dataset.ask)));
+
     // 설정
     $('#btnSettings').addEventListener('click', openSettings);
     $('#keyBannerBtn').addEventListener('click', openSettings);
@@ -1328,7 +1345,8 @@
     $('#sajuGo').addEventListener('click', () => runSaju());
     $('#sajuChart').addEventListener('click', () => runSaju(true));
     $('#sajuBack').addEventListener('click', () => hideResult('saju'));
-    $('#sajuCopy').addEventListener('click', () => copyAnswer(state.saju));
+    $('#sajuCopy').addEventListener('click', () => copyAnswer('saju'));
+    $('#sajuCopyAll').addEventListener('click', () => copyAnswer('saju'));
     $('#sajuSave').addEventListener('click', async () => { await saveRecord('saju'); toast('기록에 저장했어요.'); });
     $('#sajuFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1348,7 +1366,8 @@
     $('#tarotShuffle').addEventListener('click', () => startTarotShuffle('tarot'));
     $('#tarotReset').addEventListener('click', () => resetTarotView('tarot'));
     $('#tarotBack').addEventListener('click', () => hideResult('tarot'));
-    $('#tarotCopy').addEventListener('click', () => copyAnswer(state.tarot));
+    $('#tarotCopy').addEventListener('click', () => copyAnswer('tarot'));
+    $('#tarotCopyAll').addEventListener('click', () => copyAnswer('tarot'));
     $('#tarotSave').addEventListener('click', async () => { await saveRecord('tarot'); toast('기록에 저장했어요.'); });
     $('#tarotFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1364,7 +1383,8 @@
     $('#mixedShuffle').addEventListener('click', () => startTarotShuffle('mixed'));
     $('#mixedReset').addEventListener('click', () => resetTarotView('mixed'));
     $('#mixedBack').addEventListener('click', () => hideResult('mixed'));
-    $('#mixedCopy').addEventListener('click', () => copyAnswer(state.mixed));
+    $('#mixedCopy').addEventListener('click', () => copyAnswer('mixed'));
+    $('#mixedCopyAll').addEventListener('click', () => copyAnswer('mixed'));
     $('#mixedSave').addEventListener('click', async () => { await saveRecord('mixed'); toast('기록에 저장했어요.'); });
     $('#mixedFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1452,6 +1472,15 @@
 
     // 멈추기
     $('#overlayStop').addEventListener('click', () => { if (state.stream) state.stream.abort(); hideOverlay(); });
+
+    // 자동 복사가 막혔을 때 뜨는 창
+    $('#copyFallbackClose').addEventListener('click', () => { const d = $('#dlgCopy'); if (d.close) d.close(); else d.removeAttribute('open'); });
+    $('#copyFallbackSelect').addEventListener('click', () => {
+      const ta = $('#copyFallbackText');
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+    });
   }
 
   function resetTarotView(mode) {
@@ -1473,21 +1502,103 @@
     state.recordId = null;
   }
 
-  async function copyAnswer(st) {
-    if (!st || !st.answer) { toast('복사할 풀이가 없어요.'); return; }
+  /* ────────────────────────── 복사 ──────────────────────────
+     상단 [복사]와 풀이 아래 [풀이 전체 복사]가 같은 글을 복사한다.
+     ① 첫 풀이 + ② 추가 문답 + ( AI 답이 아직 없으면 화면에 뜬 만세력·카드 뜻까지 ) */
+  const COPY_SKIP_LINE = /^(설정|다시 풀이|복사|전체 선택|닫기|📋.*)$/;
+
+  function liveText(node) {
+    if (!node) return '';
+    const raw = typeof node.innerText === 'string' ? node.innerText : (node.textContent || '');
+    return raw
+      .split('\n')
+      .map((line) => line.replace(/[ \t]+$/g, ''))
+      .filter((line) => !COPY_SKIP_LINE.test(line.trim()))
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  function followupText(st) {
+    return ((st && st.followups) || [])
+      .filter((f) => f && f.q && f.a)
+      .map((f) => `Q. ${f.q}\n${String(f.a).trim()}`)
+      .join('\n\n');
+  }
+
+  function answerCopyText(mode) {
+    const st = mode === 'saju' ? state.saju : mode === 'tarot' ? state.tarot : state.mixed;
+    if (!st) return '';
+    const pieces = [];
+    if (st.answer && String(st.answer).trim()) {
+      pieces.push(String(st.answer).trim());
+    } else {
+      // AI 답이 아직 없을 때: 화면에 실제로 떠 있는 만세력·카드·기본 풀이 글을 모은다
+      if (mode === 'saju') {
+        const chart = liveText($('#sajuChartBox'));
+        if (chart) pieces.push(chart);
+        if (!$('#sajuPairBox').hidden) {
+          const pair = liveText($('#sajuPairBox'));
+          if (pair) pieces.push(pair);
+        }
+      } else {
+        const picked = liveText($(mode === 'tarot' ? '#tarotPicked' : '#mixedPicked'));
+        if (picked) pieces.push(picked);
+        if (mode === 'mixed') {
+          const chart = liveText($('#mixedChartBox'));
+          if (chart) pieces.push(chart);
+        }
+      }
+      const body = liveText($(mode === 'saju' ? '#sajuAnswer' : mode === 'tarot' ? '#tarotAnswer' : '#mixedAnswer'));
+      if (body) pieces.push(body);
+    }
+    const fu = followupText(st);
+    if (fu) pieces.push(fu);
+    return pieces.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  async function copyAnswer(mode) {
+    const text = answerCopyText(mode);
+    if (!text) { toast('복사할 풀이가 아직 없어요.'); return; }
+    await copyText(text, '풀이를 복사했어요.');
+  }
+
+  async function copyText(text, okMsg) {
+    // 1) 표준 클립보드 (https 화면에서 주로 동작)
     try {
-      await navigator.clipboard.writeText(st.answer);
-      toast('풀이를 복사했어요.');
-    } catch (e) {
-      // 클립보드가 막힌 경우: 임시 입력으로 복사
-      const ta = document.createElement('textarea');
-      ta.value = st.answer;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        toast(okMsg || '복사했어요.');
+        return;
+      }
+    } catch (e) { /* 권한이 막히면 다음 방법으로 */ }
+    // 2) 예전 방식 (execCommand) — 앱 안 웹뷰에서 가끔 이쪽만 열린다
+    try {
+      const ta = el('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0;';
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand('copy'); toast('풀이를 복사했어요.'); }
-      catch (err) { toast('복사하지 못했어요. 길게 눌러 선택해 주세요.'); }
+      try { ta.setSelectionRange(0, text.length); } catch (e) {}
+      const done = document.execCommand && document.execCommand('copy');
       ta.remove();
-    }
+      if (done) { toast(okMsg || '복사했어요.'); return; }
+    } catch (e) { /* 아래 수동 창으로 */ }
+    // 3) 둘 다 막힌 앱 안 웹뷰·구형 폰: 길게 눌러 복사하는 창
+    openCopyFallback(text);
+  }
+
+  function openCopyFallback(text) {
+    const dlg = $('#dlgCopy');
+    const ta = $('#copyFallbackText');
+    if (!dlg || !ta) { toast('복사하지 못했어요. 풀이를 길게 눌러 선택해 주세요.'); return; }
+    ta.value = text;
+    if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); }
+    else dlg.setAttribute('open', '');
+    setTimeout(() => {
+      try { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+    }, 60);
   }
 
   async function refreshModelList() {

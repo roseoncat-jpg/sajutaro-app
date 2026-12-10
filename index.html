@@ -85,6 +85,12 @@
     <section class="view" id="view-saju" role="tabpanel" aria-labelledby="tab-saju">
       <div class="panel form-panel">
         <h2 class="panel-title">사주 보기</h2>
+        <div class="ask-mode" role="group" aria-label="답변 방식">
+          <span class="ask-mode-label">답변 방식</span>
+          <button type="button" class="ask-mode-btn" data-ask="chat" aria-pressed="true">💬 채팅용</button>
+          <button type="button" class="ask-mode-btn" data-ask="phone" aria-pressed="false">📞 전화용</button>
+          <span class="ask-mode-hint">채팅은 줄바꿈 복붙용 · 전화는 말하듯 풍성</span>
+        </div>
         <div class="field">
           <label for="sajuKind">상담 종류</label>
           <select id="sajuKind">
@@ -133,6 +139,10 @@
           <div id="sajuChartBox" class="chart-box"></div>
           <div id="sajuPairBox" class="pair-box" hidden></div>
           <div class="answer" id="sajuAnswer"></div>
+          <div class="copy-all-row">
+            <button class="btn primary small copy-all-btn" id="sajuCopyAll" type="button">📋 풀이 전체 복사</button>
+            <span class="copy-all-hint">추가 질문 답변까지 함께 들어가요</span>
+          </div>
           <form class="followup" id="sajuFollowForm" hidden>
             <label for="sajuFollow">추가로 물어보기</label>
             <div class="followup-row">
@@ -149,6 +159,12 @@
     <section class="view" id="view-tarot" role="tabpanel" aria-labelledby="tab-tarot" hidden>
       <div class="panel form-panel">
         <h2 class="panel-title">타로 보기</h2>
+        <div class="ask-mode" role="group" aria-label="답변 방식">
+          <span class="ask-mode-label">답변 방식</span>
+          <button type="button" class="ask-mode-btn" data-ask="chat" aria-pressed="true">💬 채팅용</button>
+          <button type="button" class="ask-mode-btn" data-ask="phone" aria-pressed="false">📞 전화용</button>
+          <span class="ask-mode-hint">채팅은 줄바꿈 복붙용 · 전화는 말하듯 풍성</span>
+        </div>
         <div class="field">
           <label for="tarotSpread">배열</label>
           <select id="tarotSpread">
@@ -197,6 +213,10 @@
           <div id="tarotStage" class="tarot-stage"></div>
           <div id="tarotPicked" class="tarot-picked"></div>
           <div class="answer" id="tarotAnswer"></div>
+          <div class="copy-all-row">
+            <button class="btn primary small copy-all-btn" id="tarotCopyAll" type="button">📋 풀이 전체 복사</button>
+            <span class="copy-all-hint">추가 질문 답변까지 함께 들어가요</span>
+          </div>
           <form class="followup" id="tarotFollowForm" hidden>
             <label for="tarotFollow">추가로 물어보기</label>
             <div class="followup-row">
@@ -214,6 +234,12 @@
       <div class="panel form-panel">
         <h2 class="panel-title">사주 + 타로 통합</h2>
         <p class="panel-foot tight">사주로 뿌리를, 카드로 지금 흐름을 함께 봅니다.</p>
+        <div class="ask-mode" role="group" aria-label="답변 방식">
+          <span class="ask-mode-label">답변 방식</span>
+          <button type="button" class="ask-mode-btn" data-ask="chat" aria-pressed="true">💬 채팅용</button>
+          <button type="button" class="ask-mode-btn" data-ask="phone" aria-pressed="false">📞 전화용</button>
+          <span class="ask-mode-hint">채팅은 줄바꿈 복붙용 · 전화는 말하듯 풍성</span>
+        </div>
         <div class="field">
           <label for="mixedKind">상담 종류</label>
           <select id="mixedKind">
@@ -262,6 +288,10 @@
           <div id="mixedPicked" class="tarot-picked"></div>
           <div id="mixedChartBox" class="chart-box"></div>
           <div class="answer" id="mixedAnswer"></div>
+          <div class="copy-all-row">
+            <button class="btn primary small copy-all-btn" id="mixedCopyAll" type="button">📋 풀이 전체 복사</button>
+            <span class="copy-all-hint">추가 질문 답변까지 함께 들어가요</span>
+          </div>
           <form class="followup" id="mixedFollowForm" hidden>
             <label for="mixedFollow">추가로 물어보기</label>
             <div class="followup-row">
@@ -371,6 +401,20 @@
     </div>
     <p class="dlg-note">저장한 설정은 이 기기에만 남아요. 다른 기기에서 쓰려면 그 기기에서 다시 넣어 주세요.</p>
   </form>
+</dialog>
+
+<!-- ───────────── 자동 복사가 막힐 때 (앱 안 웹뷰·구형 폰) ───────────── -->
+<dialog id="dlgCopy" class="dlg">
+  <div class="dlg-inner">
+    <h2>풀이 전체 복사</h2>
+    <p class="hint">이 화면에서는 자동 복사가 막혀 있어요. 아래 글을 <b>길게 눌러</b> 선택한 뒤 <b>복사</b>를 눌러 주세요. <b>전체 선택</b>을 먼저 누르면 편해요.</p>
+    <label class="sr-only" for="copyFallbackText">복사할 풀이 글</label>
+    <textarea id="copyFallbackText" readonly rows="12" spellcheck="false"></textarea>
+    <div class="dlg-actions">
+      <button type="button" class="btn ghost" id="copyFallbackClose">닫기</button>
+      <button type="button" class="btn primary" id="copyFallbackSelect">전체 선택</button>
+    </div>
+  </div>
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

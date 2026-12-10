@@ -163,6 +163,24 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(23
   padding: clamp(16px, 2.2vw, 24px); box-shadow: var(--shadow);
 }
 .panel-title { font-size: 1.18em; margin-bottom: 14px; }
+
+/* 답변 방식: 채팅용 / 전화용 */
+.ask-mode {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 16px; padding: 6px; border: 1px solid var(--line);
+  border-radius: 999px; background: #1b1422;
+}
+.ask-mode-label { font-size: .8em; font-weight: 700; color: var(--text-soft); padding: 0 4px 0 8px; }
+.ask-mode-btn {
+  border: 1px solid transparent; background: transparent; color: var(--text-dim);
+  padding: .4em .85em; border-radius: 999px; cursor: pointer; font-size: .88em; font-weight: 700;
+  min-height: 36px; line-height: 1.2; transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.ask-mode-btn[aria-pressed="true"] {
+  background: var(--panel-2); color: var(--gold); border-color: var(--gold-dark);
+  box-shadow: inset 0 0 0 1px rgba(232, 192, 125, .18);
+}
+.ask-mode-hint { font-size: .74em; color: var(--text-soft); margin-left: auto; padding-right: 8px; }
 .panel-foot { font-size: .82em; color: var(--text-soft); margin: 12px 0 0; }
 .panel-foot.tight { margin: 0 0 14px; }
 .form-panel { position: sticky; top: 76px; }
@@ -247,6 +265,11 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
 .answer .note { color: var(--text-soft); font-size: .86em; }
 .answer .basic-note { border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; color: var(--text-soft); font-size: .86em; margin-bottom: 14px; }
 
+/* 풀이 전체 복사 버튼 (풀이 본문 바로 아래) */
+.copy-all-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 18px 0 4px; }
+.copy-all-btn { min-height: 44px; padding: .6em 1.25em; font-size: .98em; }
+.copy-all-hint { font-size: .76em; color: var(--text-soft); }
+
 /* 추가 질문 */
 .followup { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }
 .followup > label { display: block; font-size: .86em; font-weight: 700; color: var(--text-dim); margin-bottom: 6px; }
@@ -258,6 +281,16 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
 .fu-a { font-size: .96em; }
 .fu-a p { margin: 0 0 .6em; }
 .fu-a p:last-child { margin-bottom: 0; }
+
+/* 모바일에서 풀이 글을 길게 눌러 드래그·선택·복사할 수 있게 (인앱 웹뷰 포함) */
+.answer, .answer-body, .answer p, .answer li, .answer h2, .answer h3,
+.followup, .followup-log, .followup-item, .fu-item, .fu-q, .fu-a, .fu-a p,
+.chart-box, .chart-box *, .pair-box, .pair-box *,
+.tarot-picked, .card-face, .tarot-card-meaning, .card-basic, .card-basic * {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
 
 /* ───────────── 타로 ───────────── */
 .tarot-stage { margin-bottom: 16px; }
@@ -368,6 +401,9 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
   .brand-name { max-width: 48vw; }
   .icon-label { display: none; }
   .main { padding: 14px 12px 20px; }
+  .ask-mode { border-radius: 14px; margin-bottom: 14px; }
+  .ask-mode-hint { margin-left: 0; flex-basis: 100%; padding: 0 8px 4px; }
+  .ask-mode-btn { flex: 1 1 auto; }
   .view { display: block; }
   .panel { padding: 16px 14px; border-radius: 16px; }
   .form-panel { position: static; }
