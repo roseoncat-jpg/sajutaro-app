@@ -165,22 +165,19 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(23
 .panel-title { font-size: 1.18em; margin-bottom: 14px; }
 
 /* 답변 방식: 채팅용 / 전화용 */
-.ask-mode {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin: 0 0 16px; padding: 6px; border: 1px solid var(--line);
-  border-radius: 999px; background: #1b1422;
-}
-.ask-mode-label { font-size: .8em; font-weight: 700; color: var(--text-soft); padding: 0 4px 0 8px; }
+.ask-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; }
+.ask-mode-label { font-size: .8em; font-weight: 700; color: var(--text-soft); margin-right: 2px; }
 .ask-mode-btn {
-  border: 1px solid transparent; background: transparent; color: var(--text-dim);
-  padding: .4em .85em; border-radius: 999px; cursor: pointer; font-size: .88em; font-weight: 700;
-  min-height: 36px; line-height: 1.2; transition: background .15s ease, color .15s ease, border-color .15s ease;
+  border: 1px solid var(--line); background: #1b1422; color: var(--text-dim);
+  padding: .42em .9em; border-radius: 999px; cursor: pointer; font-size: .88em; font-weight: 700;
+  min-height: 38px; line-height: 1.2; transition: background .15s ease, color .15s ease, border-color .15s ease;
 }
+.ask-mode-btn:hover { background: var(--panel-2); }
 .ask-mode-btn[aria-pressed="true"] {
   background: var(--panel-2); color: var(--gold); border-color: var(--gold-dark);
   box-shadow: inset 0 0 0 1px rgba(232, 192, 125, .18);
 }
-.ask-mode-hint { font-size: .74em; color: var(--text-soft); margin-left: auto; padding-right: 8px; }
+.ask-mode-hint { flex-basis: 100%; font-size: .74em; color: var(--text-soft); margin: 0; }
 .panel-foot { font-size: .82em; color: var(--text-soft); margin: 12px 0 0; }
 .panel-foot.tight { margin: 0 0 14px; }
 .form-panel { position: sticky; top: 76px; }
@@ -401,8 +398,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
   .brand-name { max-width: 48vw; }
   .icon-label { display: none; }
   .main { padding: 14px 12px 20px; }
-  .ask-mode { border-radius: 14px; margin-bottom: 14px; }
-  .ask-mode-hint { margin-left: 0; flex-basis: 100%; padding: 0 8px 4px; }
+  .ask-mode { margin-bottom: 14px; }
   .ask-mode-btn { flex: 1 1 auto; }
   .view { display: block; }
   .panel { padding: 16px 14px; border-radius: 16px; }
