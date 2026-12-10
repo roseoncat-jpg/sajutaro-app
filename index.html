@@ -424,5 +424,21 @@
 <script src="tarot.js"></script>
 <script src="prompts.js"></script>
 <script src="app.js"></script>
+<script>
+/* 새 버전을 올렸을 때, 예전에 저장된 화면 조각과 새 화면이 섞여 버튼이 안 먹는 순간을 막는다.
+   새 서비스 워커가 화면을 넘겨받으면(controllerchange) 한 번만 새로 고친다. */
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  var hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadController) return; // 처음 설치될 때는 새로 고칠 필요 없음
+    var now = Date.now(), last = 0;
+    try { last = Number(sessionStorage.getItem('sjt.reloadAt') || 0); } catch (e) {}
+    if (now - last < 15000) return;
+    try { sessionStorage.setItem('sjt.reloadAt', String(now)); } catch (e) {}
+    location.reload();
+  });
+})();
+</script>
 </body>
 </html>
