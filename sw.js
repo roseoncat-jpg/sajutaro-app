@@ -19,8 +19,15 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
+  // HTTP 캐시에 남은 옛 파일을 쓰지 않고, 지금 서버에 있는 파일로 새로 채운다
   event.waitUntil(
-    caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(VERSION)
+      .then((cache) => Promise.all(SHELL.map((url) =>
+        fetch(new Request(url, { cache: 'reload' }))
+          .then((res) => { if (res && res.ok) return cache.put(url, res); })
+          .catch(() => {})
+      )))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -48,7 +55,7 @@ self.addEventListener('fetch', (event) => {
   // 화면(HTML)은 새 것을 먼저, 없으면 저장된 것
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           const copy = res.clone();
           caches.open(VERSION).then((c) => c.put('./index.html', copy)).catch(() => {});
@@ -62,7 +69,7 @@ self.addEventListener('fetch', (event) => {
   // 나머지 파일은 저장된 것 먼저, 뒤에서 새 것으로 갱신
   event.respondWith(
     caches.match(req).then((cached) => {
-      const network = fetch(req)
+      const network = fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
