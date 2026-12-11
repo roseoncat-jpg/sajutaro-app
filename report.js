@@ -27,6 +27,15 @@
 
   const DM_LABEL = { 甲: '갑목', 乙: '을목', 丙: '병화', 丁: '정화', 戊: '무토', 己: '기토', 庚: '경금', 辛: '신금', 壬: '임수', 癸: '계수' };
 
+  /** 받침 유무에 맞는 조사를 고른다 (나무는 / 불은) */
+  function josa(word, withB, withoutB) {
+    const w = String(word == null ? '' : word).trim();
+    if (!w) return withoutB;
+    const code = w.charCodeAt(w.length - 1);
+    if (code < 0xac00 || code > 0xd7a3) return withoutB;
+    return (code - 0xac00) % 28 ? withB : withoutB;
+  }
+
   const DEFAULT_BRAND = {
     name: '운명상담실', counselor: '상담사', point: '#e8c07d',
     cover: '#1b1420', paper: '#fbf7ef', ink: '#2a2430', font: 'myeongjo',
@@ -395,7 +404,7 @@
       ${p('나무는 불을 피우고, 불은 흙을 만들고, 흙은 쇠를 품고, 쇠는 물을 머금고, 물은 다시 나무를 키웁니다. 이 길이 살아 있으면 한 기운을 쓰는 일이 다음 기운을 불러옵니다. 그래서 잘하는 일을 할수록 사람과 돈이 따라오는 사주가 있습니다.')}
       ${h3('상극 — 서로 다스리는 길')}
       ${p('나무는 흙을 뿌리로 붙잡고, 흙은 물을 막고, 물은 불을 끄고, 불은 쇠를 녹이고, 쇠는 나무를 벱니다. 이 길은 나쁜 것이 아니라 균형을 잡는 장치입니다. 다만 한쪽이 너무 세지면 다스리는 쪽이 지치니, 강한 기운을 나눌 곳을 미리 정해 두는 것이 좋습니다.')}
-      ${box('내 사주에 대입해 보면', `<p>중심인 <b>${esc(a.dm.el)}</b>은 <b>${esc(SHENG[a.dm.el])}</b>를 낳아 밀어 주고, <b>${esc(KE[a.dm.el])}</b>를 눌러 정리합니다. 또 <b>${esc(MAKES_ME[a.dm.el])}</b>의 도움을 받아 자라고, <b>${esc(CONTROLS_ME[a.dm.el])}</b>의 압박을 받으며 단단해져요.</p><p>${esc(callName(a))}에게 가장 많은 <b>${esc(T_.EL[a.strong[0]].name)}</b>의 기운은 ${esc(SHENG[a.strong[0]])} 쪽으로 흘러 나갑니다. 그 기운을 쓰는 일(아래 표의 '생활에서 할 일')을 하면 막힌 곳이 풀립니다.</p>`, 'gold')}
+      ${box('내 사주에 대입해 보면', `<p>중심인 <b>${esc(a.dm.el)}</b>${josa(a.dm.el, '은', '는')} <b>${esc(SHENG[a.dm.el])}</b>${josa(SHENG[a.dm.el], '을', '를')} 낳아 밀어 주고, <b>${esc(KE[a.dm.el])}</b>${josa(KE[a.dm.el], '을', '를')} 눌러 정리합니다. 또 <b>${esc(MAKES_ME[a.dm.el])}</b>의 도움을 받아 자라고, <b>${esc(CONTROLS_ME[a.dm.el])}</b>의 압박을 받으며 단단해져요.</p><p>${esc(callName(a))}에게 가장 많은 <b>${esc(T_.EL[a.strong[0]].name)}</b>의 기운은 ${esc(SHENG[a.strong[0]])} 쪽으로 흘러 나갑니다. 그 기운을 쓰는 일(아래 표의 '생활에서 할 일')을 하면 막힌 곳이 풀립니다.</p>`, 'gold')}
     `));
 
     out.push(page(meta, ch, '많은 기운과 적은 기운', `
@@ -403,7 +412,7 @@
       ${a.strong.map((e) => `<h3 class="rpt-h3">${T_.EL[e].emoji} ${esc(T_.EL[e].name)} — ${esc(T_.EL[e].word)}</h3>${p(esc(T_.EL[e].outer))}${p(esc(T_.EL[e].excess))}`).join('')}
       ${(a.missing.length ? a.missing : a.weak).map((e) => `<h3 class="rpt-h3">${T_.EL[e].emoji} ${esc(T_.EL[e].name)} — 비어 있는 자리</h3>${p(esc(T_.EL[e].lack))}${p(`채우는 방법: ${esc(T_.EL[e].act)}. 행운의 색은 ${esc(T_.EL[e].color)}, 방향은 ${esc(T_.EL[e].dir)}입니다.`)}`).join('')}
       ${p(`기운이 많다는 것은 그만큼 자주 쓰게 된다는 뜻입니다. 많이 가진 기운은 저절로 나오지만, 그 기운이 사람에게 부담이 될 때도 있습니다. 그래서 많은 기운은 '나누는 쪽'으로, 적은 기운은 '채우는 쪽'으로 쓰는 것이 이 사주를 편하게 만듭니다.`)}
-      ${box('한 줄 정리', `<p>${a.strong.length ? `가장 강한 <b>${esc(T_.EL[a.strong[0]].name)}</b>의 기운을 일과 관계에 먼저 쓰고, ` : ''}${a.missing.length ? `비어 있는 <b>${esc(a.missing.map((e) => T_.EL[e].name).join('·'))}</b>은 생활로 채우세요.` : '다섯 기운이 고르니 한쪽으로 치우치지 않게만 하면 됩니다.'}</p>`, 'accent')}
+      ${box('한 줄 정리', `<p>${a.strong.length ? `가장 강한 <b>${esc(T_.EL[a.strong[0]].name)}</b>의 기운을 일과 관계에 먼저 쓰고, ` : ''}${a.missing.length ? `비어 있는 <b>${esc(a.missing.map((e) => T_.EL[e].name).join('·'))}</b>${josa(a.missing.map((e) => T_.EL[e].name).join(''), '은', '는')} 생활로 채우세요.` : '다섯 기운이 고르니 한쪽으로 치우치지 않게만 하면 됩니다.'}</p>`, 'accent')}
     `));
 
     out.push(page(meta, ch, `일간론 — ${DM_LABEL[a.r.dayStem]}의 사람`, `
@@ -1577,7 +1586,7 @@
       <h2 class="rpt-h2">이 분석지에 대하여</h2>
       ${p(`${esc(meta.brand.name)} · ${esc(meta.brand.counselor || '상담사')}`)}
       ${p(`내담자: ${esc(nameOf(a))} · ${esc(birthLine(a))}`)}
-      ${p(`주제: ${esc((T_.TOPIC[meta.topic] || T_.TOPIC.comprehensive).name)} · ${meta.count}쪽 · ${meta.dateText} 제작`)}
+      ${p(`주제: ${esc((T_.TOPIC[meta.topic] || T_.TOPIC.comprehensive).name)} · ${meta.count || '__COUNT__'}쪽 · ${meta.dateText} 제작`)}
       ${p('이 분석지의 문장과 도표는 만세력 계산값을 바탕으로 새로 쓴 것입니다. 다른 곳의 자료나 상담 기록을 옮겨 쓰지 않았습니다.')}
       ${p('분석지의 색·글꼴·표지·상호는 구매하신 분이 자유롭게 바꿀 수 있습니다. 내담자에게 드릴 때는 상담실 이름과 상담사 이름을 먼저 바꿔 주세요.')}
       ${h3('이 분석지를 쓰는 방법')}
@@ -1621,6 +1630,10 @@
 
     const count = content.length + 2; // 표지 + 목차
     meta.count = count;
+    // 표지·목차를 만들기 전에 본문을 먼저 쓰기 때문에, 쪽수를 뒤에 적어 넣는다
+    for (const pg of content) {
+      if (pg.body && pg.body.includes('__COUNT__')) pg.body = pg.body.split('__COUNT__').join(String(count));
+    }
 
     content.forEach((pg, i) => { pg.no = i + 3; });
 
@@ -1649,7 +1662,7 @@
     return page(meta, ch, '먼저 드리는 말씀', `
       <h2 class="rpt-h2">먼저 드리는 말씀</h2>
       ${p(`${esc(callName(a))}, 만나서 반갑습니다. ${esc(meta.brand.name)}의 ${esc(meta.brand.counselor || '상담사')}입니다.`)}
-      ${p(`이 분석지는 ${esc(nameOf(a))}의 여덟 글자를 하나하나 풀어, 성격과 재물·일·사랑·건강·사람까지 ${meta.count}쪽에 담았습니다.`)}
+      ${p(`이 분석지는 ${esc(nameOf(a))}의 여덟 글자를 하나하나 풀어, 성격과 재물·일·사랑·건강·사람까지 ${meta.count || '__COUNT__'}쪽에 담았습니다.`)}
       ${p('사주를 본다고 해서 삶이 정해지는 것은 아닙니다. 같은 사주도 어떤 마음으로 어떤 선택을 하느냐에 따라 전혀 다른 길이 됩니다. 이 분석지는 그 선택 앞에서 조금 더 편안해지도록 돕는 지도입니다.')}
       ${p('읽으실 때는 두 가지만 기억해 주세요. 첫째, 마음에 걸리는 문장이 있으면 그 문장부터 천천히 읽어 보세요. 둘째, 좋은 말만 골라 믿기보다 조심할 자리도 함께 보세요. 그 둘이 같이 있을 때 이 분석지가 쓸모가 있습니다.')}
       ${opts.concern ? box('남겨 주신 고민', `<p>${esc(opts.concern)}</p><p>이 고민은 제7장에서 따로 깊이 다뤘습니다.</p>`, 'accent') : ''}
