@@ -32,6 +32,7 @@
     settings: 'sjt.settings',
     keys: 'sjt.keys',
     history: 'sjt.history',
+    promoPrompts: 'sjt.promoprompts',
   };
   const store = {
     // 파일 뷰어·사생활 보호 모드에서는 localStorage 자체가 막혀 있을 수 있다.
@@ -65,11 +66,16 @@
     saju: null,
     tarot: null,
     mixed: null,
+    report: null,
     stream: null,
     recordId: null,
   };
   // 이전 버전 설정과 섞여도 안전하게
   if (!state.settings.model || typeof state.settings.model !== 'object') state.settings.model = {};
+  // 브랜드(상호·상담사·색·폰트·표지) — 예전 '상호'만 있던 설정도 그대로 살린다
+  state.settings.brand = window.Brand
+    ? window.Brand.normalize(Object.assign({ name: state.settings.shop || '운명상담실' }, state.settings.brand || {}))
+    : (state.settings.brand || {});
   if (state.settings.answerMode !== 'phone' && state.settings.answerMode !== 'chat') state.settings.answerMode = 'chat';
 
   const MODEL_CHOICES = {
@@ -89,16 +95,23 @@
   function hasKey() { return !!currentKey(); }
 
   function saveSettings() {
-    store.set(K.settings, state.settings);
-    store.set(K.keys, state.keys);
+    const okSettings = store.set(K.settings, state.settings);
+    const okKeys = store.set(K.keys, state.keys);
     applySettings();
+    return okSettings && okKeys;
   }
 
   function applySettings() {
-    $('#shopName').textContent = state.settings.shop || '운명상담실';
+    const brand = window.Brand ? window.Brand.normalize(state.settings.brand) : null;
+    if (brand) {
+      state.settings.brand = brand;
+      state.settings.shop = brand.name;
+      window.Brand.apply(brand);
+    }
+    $('#shopName').textContent = (brand ? brand.name : state.settings.shop) || '운명상담실';
     document.documentElement.style.setProperty('--font-scale', String(state.settings.font || 1));
     $('#keyBanner').hidden = hasKey();
-    document.title = (state.settings.shop || '사주·타로 상담실') + ' · 사주·타로 상담';
+    document.title = ((brand ? brand.name : state.settings.shop) || '사주·타로 상담실') + ' · 사주·타로 분석지';
     syncAskModeUI();
   }
 
@@ -199,12 +212,20 @@
     return { tier: hit.t || 'all', hash: h.slice(0, 10) };
   }
 
+  /* 등급별로 열리는 화면 — all 만 분석지·브랜드 설정까지 열린다 */
+  const TIER_FEATURES = {
+    all: ['saju', 'tarot', 'mixed', 'report', 'brand', 'promo'],
+    saju: ['saju'],
+    tarot: ['tarot'],
+  };
+  function tierFeatures(tier) { return TIER_FEATURES[tier] || TIER_FEATURES.all; }
+  function canUse(feature) {
+    const tier = state.unlocked && state.unlocked.tier ? state.unlocked.tier : 'all';
+    return tierFeatures(tier).includes(feature);
+  }
+
   function applyTier(tier) {
-    const allow = {
-      all: ['saju', 'tarot', 'mixed'],
-      saju: ['saju'],
-      tarot: ['tarot'],
-    }[tier] || ['saju', 'tarot', 'mixed'];
+    const allow = tierFeatures(tier);
     $$('.mode-tab').forEach((t) => { t.hidden = !allow.includes(t.dataset.mode); });
     $$('.tab-btn').forEach((t) => {
       const m = t.dataset.mode;
@@ -220,6 +241,9 @@
     $$('.mode-tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.mode === mode)));
     $$('.tab-btn').forEach((t) => t.classList.toggle('active', t.dataset.mode === mode));
     if (mode === 'history') renderHistory();
+    if (mode === 'brand') syncBrandForm();
+    if (mode === 'report') initReportView();
+    if (mode === 'promo') initPromoView();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -715,7 +739,7 @@
     showOverlay('사주를 풀고 있어요…');
     let live = '';
     try {
-      const system = window.Prompts.sajuSystem(st.kind, askMode());
+      const system = window.Prompts.sajuSystem(st.kind, askMode(), state.settings.brand);
       const user = window.Prompts.sajuUser({ brief: st.brief, concern: st.concern, kind: st.kind });
       live = await streamAnswer({
         system, user, maxTokens: st.people.length > 1 ? 3600 : 2600, signal: ctl.signal,
@@ -766,7 +790,7 @@
     const story = mode === 'tarot' ? $('#tarotStory').value.trim() : $('#mixedConcern').value.trim();
     const question = mode === 'tarot' ? $('#tarotQ').value.trim() : '';
     let pathOpts = null;
-    if (spreadId === 'path') {
+    if (spreadId === 'path' || spreadId === 'choice') {
       const a = $('#tarotPathA').value.trim(), b = $('#tarotPathB').value.trim();
       if (!a || !b) { toast('두 선택지를 적어 주세요.'); return; }
       pathOpts = { a, b };
@@ -783,13 +807,14 @@
     const shuffled = window.Tarot.shuffle(window.Tarot.CARDS); // 화면에 깔 카드(78장)
 
     const st = { mode, spread, spreadId, story, question, pathOpts, people, drawn, picked: [], deck: shuffled, answer: '', followups: [] };
+    st.spreadView = spreadWithOptions(st);
     if (mode === 'tarot') state.tarot = st; else state.mixed = st;
     state.recordId = null;
 
     if (mode === 'tarot') {
       $('#tarotEmpty').hidden = true;
       $('#tarotBody').hidden = false;
-      $('#tarotTitle').textContent = spread.name;
+      $('#tarotTitle').textContent = st.spreadView.name;
       $('#tarotPicked').innerHTML = '';
       $('#tarotAnswer').innerHTML = '';
       $('#tarotFollowForm').hidden = true;
@@ -857,7 +882,7 @@
     box.innerHTML = st.picked.map((card, i) => {
       const d = st.drawn[i];
       const v = window.Tarot.view(d);
-      const pos = st.spread.positions[i];
+      const pos = (st.spreadView || st.spread).positions[i];
       return `<div class="card-face ${v.reversed ? 'rev' : ''}">
         <div class="cf-pos">${esc(pos.name)}</div>
         <div class="cf-sym">${v.symbol}</div>
@@ -877,7 +902,8 @@
     st.drawn = st.picked.map((card, i) => ({ card, reversed: (st.drawn[i] || {}).reversed || false }));
 
     // 자료 만들기
-    const cardsText = st.spread.positions.map((pos, i) => {
+    const view = st.spreadView || st.spread;
+    const cardsText = view.positions.map((pos, i) => {
       const d = st.drawn[i];
       const m = S.meaning(d.card, d.reversed, pos.field);
       return `- ${pos.name}: ${d.card.name}${d.reversed ? ' (역방향)' : ''} — ${m}`;
@@ -886,7 +912,7 @@
     if (!hasKey()) {
       // 키가 없으면 카드 뜻을 그대로 보여 준다
       ans.innerHTML = `<div class="basic-note">API 키를 넣으면 AI가 이 카드들로 상담문을 써 줍니다. 지금은 카드 뜻만 보여 드려요.</div>` +
-        st.spread.positions.map((pos, i) => {
+        view.positions.map((pos, i) => {
           const d = st.drawn[i];
           return `<div class="card-basic"><h3>${esc(pos.name)} — ${esc(d.card.name)}${d.reversed ? ' (역방향)' : ''}</h3>
             <p><b>${esc(S.keywords(d.card, d.reversed))}</b></p>
@@ -905,15 +931,15 @@
     try {
       let system, user;
       if (isTarot) {
-        system = window.Prompts.tarotSystem(askMode());
+        system = window.Prompts.tarotSystem(askMode(), state.settings.brand);
         user = window.Prompts.tarotUser({
-          spread: withPathNames(st), drawn: st.drawn, story: st.story, question: st.question,
+          spread: view, drawn: st.drawn, story: st.story, question: st.question,
         });
       } else {
         st.brief = window.Saju.buildBrief(st.people, 'counsel');
-        system = window.Prompts.mixedSystem('counsel', askMode());
+        system = window.Prompts.mixedSystem('counsel', askMode(), state.settings.brand);
         user = window.Prompts.mixedUser({
-          brief: st.brief, concern: st.story, kind: 'counsel', spread: withPathNames(st), drawn: st.drawn, story: st.story, question: '',
+          brief: st.brief, concern: st.story, kind: 'counsel', spread: view, drawn: st.drawn, story: st.story, question: '',
         });
       }
       st.userPrompt = user;
@@ -941,14 +967,6 @@
       hideOverlay();
       if (st.answer) await saveRecord(st.mode);
     }
-  }
-
-  function withPathNames(st) {
-    if (!st.pathOpts) return st.spread;
-    const pos = st.spread.positions.map((p) => ({ ...p }));
-    if (pos[1]) pos[1].name = `첫째 갈래 — '${st.pathOpts.a}'를 고르면`;
-    if (pos[2]) pos[2].name = `둘째 갈래 — '${st.pathOpts.b}'를 고르면`;
-    return { ...st.spread, positions: pos };
   }
 
   /* ────────────────────────── 추가 질문 ──────────────────────────
@@ -1001,7 +1019,7 @@
     state.stream = ctl;
     setFollowBusy(mode, true);
     try {
-      const system = window.Prompts.followupSystem(mode === 'tarot' ? 'tarot' : 'saju', askMode());
+      const system = window.Prompts.followupSystem(mode === 'tarot' ? 'tarot' : 'saju', askMode(), state.settings.brand);
       const user = window.Prompts.followupUser({
         brief, firstAnswer: st.answer, history: st.followups, question, mode,
       });
@@ -1135,6 +1153,7 @@
       $('#tarotSpread').value = spread.id;
       const drawn = (rec.cards || []).map((c) => ({ card: window.Tarot.CARDS.find((x) => x.name === c.name) || window.Tarot.CARDS[0], reversed: c.reversed }));
       state.tarot = { mode: 'tarot', spread, spreadId: spread.id, story: rec.concern, question: '', pathOpts: null, people: null, drawn, picked: drawn.map((d) => d.card), deck: [], answer: rec.answer, followups: rec.followups || [], userPrompt: rec.userPrompt };
+      state.tarot.spreadView = spreadWithOptions(state.tarot);
       $('#tarotEmpty').hidden = true;
       $('#tarotBody').hidden = false;
       $('#tarotTitle').textContent = spread.name;
@@ -1154,6 +1173,7 @@
       $('#mixedSpread').value = spread.id;
       const drawn = (rec.cards || []).map((c) => ({ card: window.Tarot.CARDS.find((x) => x.name === c.name) || window.Tarot.CARDS[0], reversed: c.reversed }));
       state.mixed = { mode: 'mixed', spread, spreadId: spread.id, story: rec.concern, question: '', people: null, drawn, picked: drawn.map((d) => d.card), answer: rec.answer, followups: rec.followups || [], brief: rec.brief, userPrompt: rec.userPrompt };
+      state.mixed.spreadView = spreadWithOptions(state.mixed);
       $('#mixedEmpty').hidden = true;
       $('#mixedBody').hidden = false;
       $('#mixedTitle').textContent = '사주 + 타로 통합 풀이';
@@ -1244,7 +1264,7 @@
 
   /* ────────────────────────── 설정 화면 ────────────────────────── */
   function openSettings() {
-    $('#setShop').value = state.settings.shop || '';
+    $('#setShop').value = (state.settings.brand ? state.settings.brand.name : state.settings.shop) || '';
     $('#setFont').value = String(state.settings.font || 1);
     $('#setProvider').value = state.settings.provider || 'openai';
     syncProviderUI();
@@ -1306,6 +1326,7 @@
 
   function saveSettingsFromDialog() {
     state.settings.shop = $('#setShop').value.trim() || '운명상담실';
+    state.settings.brand = window.Brand.normalize(Object.assign({}, state.settings.brand, { name: state.settings.shop }));
     state.settings.font = Number($('#setFont').value) || 1;
     const p = $('#setProvider').value;
     state.settings.provider = p;
@@ -1316,6 +1337,548 @@
     saveSettings();
     toast('설정을 저장했어요.');
     $('#dlgSettings').close();
+  }
+
+  /* ────────────────────────── 분석지 (60~80쪽) ────────────────────────── */
+  const reportState = { who: 1, rep: null, data: null, aiBusy: false, aiDone: false };
+  const TOPIC_IDS = ['comprehensive', 'money', 'love', 'work', 'health', 'people'];
+
+  function topicMeta(id) {
+    const T = window.ReportText ? window.ReportText.TOPIC : null;
+    return (T && T[id]) || { name: '종합', icon: '🌌', sub: '' };
+  }
+
+  function renderReportTopics() {
+    const box = $('#reportTopics');
+    if (!box) return;
+    const cur = $('#reportTopic').value || 'comprehensive';
+    box.innerHTML = TOPIC_IDS.map((id) => {
+      const t = topicMeta(id);
+      return `<button type="button" class="topic-btn" role="radio" data-topic="${id}" aria-checked="${id === cur}">
+        <b>${esc(t.icon)} ${esc(t.name)}</b><span>${esc(t.sub || '')}</span></button>`;
+    }).join('');
+  }
+
+  function setReportTopic(id) {
+    if (!TOPIC_IDS.includes(id)) id = 'comprehensive';
+    $('#reportTopic').value = id;
+    renderReportTopics();
+    renderBrandPreview();
+    if (reportState.data && !reportState.aiBusy) {
+      reportState.data.topic = id;
+      renderReport();
+    }
+  }
+
+  /* 표지 갤러리 — 기본 6종 + 내가 올린 표지. 분석지 화면과 브랜드 화면이 같은 목록을 본다 */
+  function coverItems() {
+    const b = window.Brand.normalize(state.settings.brand);
+    const base = window.Brand.COVERS.map((c) => ({ id: c.id, name: c.name, bg: c.bg, builtin: true }));
+    const mine = (b.covers || []).map((c) => ({ id: c.id, name: c.name, img: c.data }));
+    return base.concat(mine);
+  }
+
+  function renderCoverGalleries() {
+    const b = window.Brand.normalize(state.settings.brand);
+    const items = coverItems();
+    const html = items.map((c) => `<div class="cover-item" role="button" tabindex="0" data-cover="${esc(c.id)}"
+        aria-pressed="${b.coverId === c.id}" title="${esc(c.name)}">
+        <span class="ci-bg" style="${c.img ? `background-image:url('${c.img}')` : `background-image:${c.bg}`}"></span>
+        <span class="ci-name">${esc(c.name)}</span>
+        ${c.builtin ? '' : '<button type="button" class="ci-del" data-del-cover="' + esc(c.id) + '" title="이 표지 지우기" aria-label="이 표지 지우기">✕</button>'}
+      </div>`).join('');
+    ['#reportCovers', '#brandCovers'].forEach((sel) => {
+      const box = $(sel);
+      if (!box) return;
+      const add = sel === '#brandCovers'
+        ? `<div class="cover-item add" role="button" tabindex="0" data-add-cover="1"><span>＋<br />표지 추가</span></div>`
+        : '';
+      box.innerHTML = html + add;
+    });
+    const cnt = $('#brandCoverCount');
+    if (cnt) cnt.textContent = `기본 표지 ${window.Brand.COVERS.length}종 · 내가 올린 표지 ${(b.covers || []).length}장 · 지금 고른 표지: ${(items.find((c) => c.id === b.coverId) || {}).name || '한지'}`;
+  }
+
+  function selectCover(id) {
+    state.settings.brand = window.Brand.normalize(Object.assign({}, state.settings.brand, { coverId: id }));
+    saveSettings();
+    renderCoverGalleries();
+    syncCoverTextField(state.settings.brand);
+    renderBrandPreview();
+    if (reportState.rep && !reportState.aiBusy) renderReport();
+    toast('표지를 바꿨어요.');
+  }
+
+  async function deleteCover(id) {
+    const b = window.Brand.normalize(state.settings.brand);
+    if (!confirm('이 표지를 지울까요? 올린 이미지가 이 기기에서 지워집니다.')) return;
+    const covers = b.covers.filter((c) => c.id !== id);
+    const coverId = b.coverId === id ? (covers[0] ? covers[0].id : 'hanji') : b.coverId;
+    state.settings.brand = window.Brand.normalize(Object.assign({}, b, { covers, coverId }));
+    saveSettings();
+    renderCoverGalleries();
+    renderBrandPreview();
+    if (reportState.rep && !reportState.aiBusy) renderReport();
+    toast('표지를 지웠어요.');
+  }
+
+  async function addCoverFile(file) {
+    try {
+      const data = await window.Brand.readImage(file);
+      const b = window.Brand.normalize(state.settings.brand);
+      const id = 'c-' + Date.now().toString(36);
+      const covers = b.covers.concat([{ id, name: `내 표지 ${b.covers.length + 1}`, data }]);
+      const prev = state.settings.brand;
+      const next = window.Brand.normalize(Object.assign({}, b, { covers, coverId: id }));
+      state.settings.brand = next;
+      if (!saveSettings()) {
+        state.settings.brand = prev;
+        saveSettings();
+        throw new Error('저장 공간이 부족해요. 표지를 몇 장 지운 뒤 다시 해 주세요.');
+      }
+      renderCoverGalleries();
+      syncCoverTextField(state.settings.brand);
+      renderBrandPreview();
+      if (reportState.rep && !reportState.aiBusy) renderReport();
+      toast('표지를 추가했어요.');
+      const msg = $('#brandCoverMsg');
+      if (msg) msg.textContent = `내 표지 ${covers.length}장을 이 기기에 저장했어요. 분석지 화면에서 골라 쓰세요.`;
+    } catch (e) {
+      const msg = $('#brandCoverMsg');
+      if (msg) msg.textContent = '⚠️ ' + (e.message || '표지를 넣지 못했어요.');
+      toast(e.message || '표지를 넣지 못했어요.');
+    }
+  }
+
+  /* ───────────── 브랜드 화면 ───────────── */
+  function syncBrandForm() {
+    const b = window.Brand.normalize(state.settings.brand);
+    if (!$('#brandName')) return;
+    $('#brandName').value = b.name;
+    $('#brandCounselor').value = b.counselor;
+    const setColor = (id, v) => { const i = $(id); if (i) i.value = v; const h = $(id + 'Hex'); if (h) h.value = v; };
+    setColor('#brandPoint', b.point);
+    setColor('#brandCover', b.cover);
+    setColor('#brandPaper', b.paper);
+    setColor('#brandInk', b.ink);
+    syncCoverTextField(b);
+    const sel = $('#brandFont');
+    sel.innerHTML = window.Brand.FONTS.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+    sel.value = b.font;
+    const note = $('#brandFontNote');
+    if (note) note.textContent = (window.Brand.FONTS.find((f) => f.id === b.font) || {}).note || '';
+    renderCoverGalleries();
+    renderBrandPreview();
+  }
+
+  /** 표지 글씨 색 — 비우면 표지마다 맞는 색(자동). 입력칸에는 자동값을 '보여'만 준다. */
+  function syncCoverTextField(b) {
+    const plan = window.Brand.coverPlan(b);
+    const col = $('#brandCoverText');
+    const hex = $('#brandCoverTextHex');
+    if (!col || !hex) return;
+    col.value = b.coverText || plan.ink;
+    hex.value = b.coverText || '';
+    hex.placeholder = `자동 (${plan.ink})`;
+  }
+
+  function brandFromForm() {
+    const b = window.Brand.normalize(state.settings.brand);
+    const get = (id) => ($(id) ? $(id).value.trim() : '');
+    const color = (id, fallback) => (/^#[0-9a-fA-F]{6}$/.test(get(id)) ? get(id).toLowerCase() : fallback);
+    return window.Brand.normalize(Object.assign({}, b, {
+      name: get('#brandName') || b.name,
+      counselor: get('#brandCounselor') || b.counselor,
+      point: color('#brandPoint', b.point),
+      cover: color('#brandCover', b.cover),
+      paper: color('#brandPaper', b.paper),
+      ink: color('#brandInk', b.ink),
+      coverText: /^#[0-9a-fA-F]{6}$/.test(get('#brandCoverTextHex')) ? get('#brandCoverTextHex').toLowerCase() : '',
+      font: $('#brandFont') ? $('#brandFont').value : b.font,
+    }));
+  }
+
+  function renderBrandPreview(brand) {
+    const box = $('#brandPreview');
+    if (!box || !window.Brand) return;
+    const b = brand || brandFromForm();
+    const topic = reportState.who === 2 ? 'couple' : ($('#reportTopic') ? $('#reportTopic').value : 'comprehensive');
+    const name = reportState.sampleName || '김하늘';
+    box.innerHTML = window.Brand.previewHTML(b, { topic, name, count: 66 });
+  }
+
+  function saveBrandForm() {
+    const next = brandFromForm();
+    state.settings.brand = next;
+    state.settings.shop = next.name;
+    saveSettings();
+    syncBrandForm();
+    if (reportState.rep && !reportState.aiBusy) renderReport();
+    toast('브랜드 설정을 저장했어요.');
+  }
+
+  /* ───────────── 분석지 만들기 ───────────── */
+  function initReportView() {
+    if (!$('#reportPeople')) return;
+    if (!peopleIn($('#reportPeople')).length) initPeople($('#reportPeople'), reportState.who);
+    renderReportTopics();
+    renderCoverGalleries();
+  }
+
+  function setReportWho(who) {
+    reportState.who = who === 2 ? 2 : 1;
+    $$('#reportWho .seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.who) === reportState.who)));
+    ensureReportPeople();
+    renderBrandPreview();
+  }
+
+  function ensureReportPeople() {
+    const box = $('#reportPeople');
+    const cur = peopleIn(box).length;
+    const want = reportState.who === 2 ? 2 : 1;
+    if (cur < want) for (let i = cur; i < want; i++) box.insertAdjacentHTML('beforeend', personHTML(i, PERSON_LABELS[i]));
+    while (peopleIn(box).length > want) peopleIn(box)[peopleIn(box).length - 1].remove();
+    renumber(box);
+  }
+
+  function buildReportNow() {
+    const got = collectPeople($('#reportPeople'));
+    if (got.error) { toast(got.error); return; }
+    let analyses;
+    try { analyses = analyzePeople(got.people); } catch (e) { toast(e.message || '생년월일을 확인해 주세요.'); return; }
+    reportState.data = { analyses, topic: $('#reportTopic').value || 'comprehensive', concern: $('#reportConcern').value.trim() };
+    reportState.aiDone = false;
+    const first = (got.people[0] && got.people[0].name) || '내담자';
+    reportState.sampleName = first;
+    renderReport();
+    showResult('report');
+    if (window.innerWidth < 981) $('#view-report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderReport() {
+    if (!reportState.data) return;
+    const brand = window.Brand.normalize(state.settings.brand);
+    const rep = window.Report.buildReport(reportState.data.analyses, {
+      topic: reportState.data.topic, concern: reportState.data.concern, brand,
+    });
+    reportState.rep = rep;
+    $('#reportEmpty').hidden = true;
+    $('#reportBody').hidden = false;
+    $('#reportCount').textContent = `총 ${rep.count}쪽 · ${brand.name}`;
+    const box = $('#reportPages');
+    box.style.cssText = '';
+    window.Report.render(box, rep);
+    const over = window.Report.overflowPages(box);
+    if (over.length) console.warn('분석지 쪽 넘침', over);
+  }
+
+  function printReport() {
+    if (!reportState.rep) { toast('먼저 분석지를 만들어 주세요.'); return; }
+    document.body.classList.add('rpt-printing');
+    const clear = () => document.body.classList.remove('rpt-printing');
+    window.addEventListener('afterprint', clear, { once: true });
+    setTimeout(() => {
+      window.print();
+      setTimeout(clear, 1200);
+    }, 80);
+  }
+
+  function saveReportHTML() {
+    if (!reportState.rep) { toast('먼저 분석지를 만들어 주세요.'); return; }
+    const brand = window.Brand.normalize(state.settings.brand);
+    const html = window.Report.exportHTML(reportState.rep, brand);
+    const name = (reportState.data.analyses[0].name || '내담자').replace(/[\\/:*?"<>|]/g, '') || '내담자';
+    download(new Blob([html], { type: 'text/html;charset=utf-8' }), `${brand.name}_${name}_분석지_${todayStr()}.html`);
+    toast('분석지 HTML 파일을 내려받았어요. 브라우저로 열어 인쇄하면 PDF가 됩니다.');
+  }
+
+  const REPORT_AI_CHAPTERS = [
+    { key: 'personality', label: '성격과 기질', page: '성격과 기질 — 겉의 나, 속의 나' },
+    { key: 'money', label: '재물과 사업', page: '재물과 사업 — 돈이 들어오는 길' },
+    { key: 'work', label: '직업과 적성', page: '직업과 적성 — 잘하는 일, 오래 하는 일' },
+    { key: 'love', label: '애정과 결혼', page: '애정과 결혼 — 가까운 사람에게 다정한가' },
+    { key: 'health', label: '건강과 생활', page: '건강과 생활 — 몸이 보내는 신호' },
+    { key: 'people', label: '대인관계', page: '대인관계 — 누가 나를 돕고 누가 나를 지치게 하는가' },
+  ];
+
+  async function deepenReport() {
+    if (!reportState.rep) { toast('먼저 분석지를 만들어 주세요.'); return; }
+    if (reportState.aiBusy) { toast('지금 AI가 쓰고 있어요. 조금 기다려 주세요.'); return; }
+    if (!hasKey()) {
+      toast('AI로 깊이 쓰려면 설정에서 API 키를 먼저 넣어 주세요.');
+      openSettings();
+      return;
+    }
+    const brand = window.Brand.normalize(state.settings.brand);
+    const a = reportState.data.analyses[0];
+    const brief = window.Saju.buildBrief([a], 'personal');
+    const progress = $('#reportAIProgress');
+    reportState.aiBusy = true;
+    $('#reportAI').disabled = true;
+    let done = 0, failed = 0;
+    try {
+      for (const ch of REPORT_AI_CHAPTERS) {
+        progress.textContent = `✨ AI 해석 ${done + 1}/${REPORT_AI_CHAPTERS.length} — ${ch.label} 쓰는 중…`;
+        const slot = $(`.rpt-ai-slot[data-ai="${ch.key}"]`);
+        const ctl = new AbortController();
+        state.stream = ctl;
+        let live = '';
+        try {
+          const { system, user } = window.Prompts.reportChapter({
+            brand, chapter: ch.label, brief, concern: reportState.data.concern,
+          });
+          live = await streamAnswer({
+            system, user, maxTokens: 900, signal: ctl.signal,
+            onDelta: (piece, all) => {
+              if (slot) slot.innerHTML = `<div class="rpt-ai-t">✍️ AI가 더한 해석 — ${esc(ch.label)}</div>` + renderMD(all) + '<span class="caret"></span>';
+            },
+          });
+          if (slot) slot.innerHTML = `<div class="rpt-ai-t">✍️ AI가 더한 해석 — ${esc(ch.label)}</div>` + renderMD(live);
+          window.Report.fit($('#reportPages'));
+          done++;
+        } catch (e) {
+          failed++;
+          if (slot) slot.innerHTML = `<div class="rpt-ai-t">✍️ AI 해석</div><p class="rpt-dim">이 장은 AI 해석을 넣지 못했어요 (${esc(e.message || '연결 실패')}). 기본 해석만으로 충분합니다.</p>`;
+        } finally {
+          state.stream = null;
+        }
+      }
+      reportState.aiDone = true;
+      progress.textContent = `✨ AI 해석 ${done}/${REPORT_AI_CHAPTERS.length}장을 더했어요${failed ? ` (${failed}장 실패)` : ''} · 총 ${reportState.rep.count}쪽`;
+      toast('AI 해석을 분석지에 더했어요.');
+    } finally {
+      reportState.aiBusy = false;
+      $('#reportAI').disabled = false;
+    }
+  }
+
+  /* 분석지 → AI 상담 채팅으로 그대로 이어가기 */
+  function reportToChat() {
+    if (!reportState.data) { toast('먼저 분석지를 만들어 주세요.'); return; }
+    const people = reportState.data.analyses.map((x) => x.input);
+    setMode('saju');
+    $('#sajuKind').value = 'counsel';
+    initPeople($('#sajuPeople'), people.length);
+    peopleIn($('#sajuPeople')).forEach((n, i) => fillPerson(n, people[i]));
+    $('#sajuConcern').value = reportState.data.concern || '';
+    toast('방금 만든 사주로 상담을 이어갑니다.');
+    runSaju();
+  }
+
+
+  /* ────────────────────────── 홍보 글 (스레드·인스타·블로그) ────────────────────────── */
+  const promoState = { count: 3, list: [], busy: false };
+
+  function initPromoView() {
+    if (!$('#promoExamples')) return;
+    $('#promoExamples').innerHTML = window.Promo.PRESETS.map((p) =>
+      `<button type="button" class="promo-example" data-preset="${esc(p.id)}">${esc(p.label)}</button>`).join('');
+    renderPromoPresets();
+    syncPromoChannel();
+  }
+
+  function syncPromoChannel() {
+    const ch = window.Promo.channelOf($('#promoChannel').value);
+    const hint = $('#promoChannelHint');
+    if (hint) hint.textContent = ch.guide;
+  }
+
+  function setPromoCount(n) {
+    promoState.count = Math.max(1, Math.min(5, Number(n) || 3));
+    $$('#promoCount .seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.count) === promoState.count)));
+  }
+
+  function savedPrompts() { return store.get(K.promoPrompts, []); }
+
+  function renderPromoPresets() {
+    const sel = $('#promoPresetList');
+    if (!sel) return;
+    const list = savedPrompts();
+    sel.innerHTML = list.length
+      ? list.map((p) => `<option value="${esc(p.id)}">${esc((p.text || '').replace(/\s+/g, ' ').slice(0, 30))}</option>`).join('')
+      : '<option value="">저장한 프롬프트 없음</option>';
+    const msg = $('#promoPresetMsg');
+    if (msg) msg.textContent = list.length ? `저장한 프롬프트 ${list.length}개 · 이 기기에만 남아요.` : '저장한 프롬프트는 이 기기에만 남아요.';
+  }
+
+  function savePromoPrompt() {
+    const text = ($('#promoPrompt').value || '').trim();
+    if (!text) { toast('저장할 프롬프트를 먼저 적어 주세요.'); return; }
+    const list = savedPrompts().filter((p) => p.text !== text);
+    list.unshift({ id: uid(), text, at: new Date().toISOString() });
+    if (!store.set(K.promoPrompts, list.slice(0, 30))) { toast('저장 공간이 부족해요. 오래된 프롬프트를 지워 주세요.'); return; }
+    renderPromoPresets();
+    toast('프롬프트를 저장했어요.');
+  }
+
+  function loadPromoPrompt() {
+    const id = $('#promoPresetList').value;
+    const hit = savedPrompts().find((p) => p.id === id);
+    if (!hit) { toast('불러올 프롬프트를 골라 주세요.'); return; }
+    $('#promoPrompt').value = hit.text;
+    toast('프롬프트를 불러왔어요.');
+  }
+
+  function deletePromoPrompt() {
+    const id = $('#promoPresetList').value;
+    if (!id) { toast('지울 프롬프트를 골라 주세요.'); return; }
+    if (!confirm('이 프롬프트를 지울까요?')) return;
+    store.set(K.promoPrompts, savedPrompts().filter((p) => p.id !== id));
+    renderPromoPresets();
+    toast('프롬프트를 지웠어요.');
+  }
+
+  function promoCard(item, i) {
+    return `<article class="promo-card" data-i="${i}">
+      <div class="pc-head">
+        <b>${esc(item.title || `${i + 1}안`)}</b>
+        <span class="pc-tools">
+          <button type="button" class="btn ghost small" data-copy="${i}">📋 복사</button>
+        </span>
+      </div>
+      <pre class="pc-text">${esc(item.text || '')}</pre>
+    </article>`;
+  }
+
+  function renderPromoCards(items, note) {
+    promoState.list = items;
+    $('#promoEmpty').hidden = true;
+    $('#promoBody').hidden = false;
+    $('#promoTitle').textContent = `홍보 글 ${items.length}안`;
+    $('#promoNote').textContent = note || '';
+    $('#promoResults').innerHTML = items.map(promoCard).join('');
+    showResult('promo');
+    if (window.innerWidth < 981) $('#view-promo').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function generatePromo() {
+    if (promoState.busy) { toast('지금 쓰고 있어요. 조금 기다려 주세요.'); return; }
+    const prompt = ($('#promoPrompt').value || '').trim();
+    if (!prompt) { toast('어떤 글인지 먼저 적어 주세요.'); $('#promoPrompt').focus(); return; }
+    const count = promoState.count;
+    const channelId = $('#promoChannel').value;
+    const link = ($('#promoLink').value || '').trim();
+    const brand = window.Brand.normalize(state.settings.brand);
+    const ch = window.Promo.channelOf(channelId);
+
+    if (!hasKey()) {
+      const items = window.Promo.demo({ brand, prompt, channelId, count, link });
+      renderPromoCards(items, `데모 문구예요. 설정에서 AI 키를 넣으면 내 프롬프트에 맞춰 새로 씁니다. (${ch.name})`);
+      return;
+    }
+
+    promoState.busy = true;
+    $('#promoGo').disabled = true;
+    const items = window.Promo.ANGLES.slice(0, count).map((a) => ({ title: `${a.name} · ${a.style}`, text: '' }));
+    renderPromoCards(items, `${ch.name} · ${items.length}안을 쓰고 있어요…`);
+    let okCount = 0;
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const angle = window.Promo.ANGLES[i].id;
+        const card = $(`#promoResults .promo-card[data-i="${i}"] .pc-text`);
+        if (card) card.textContent = '쓰고 있어요…';
+        $('#promoNote').textContent = `${ch.name} · ${i + 1}/${items.length}안 쓰는 중…`;
+        const ctl = new AbortController();
+        state.stream = ctl;
+        try {
+          const text = await streamAnswer({
+            system: window.Promo.system(brand, channelId),
+            user: window.Promo.user({ prompt, channelId, angle, link, brand }),
+            maxTokens: 900, signal: ctl.signal,
+            onDelta: (piece, all) => { if (card) card.textContent = all; },
+          });
+          items[i].text = String(text).trim();
+          if (card) card.textContent = items[i].text;
+          okCount++;
+        } catch (e) {
+          items[i].text = `(이 안은 쓰지 못했어요: ${e.message || '연결 실패'})`;
+          if (card) card.textContent = items[i].text;
+        } finally {
+          state.stream = null;
+        }
+        promoState.list = items;
+      }
+      $('#promoNote').textContent = `${ch.name} · ${okCount}/${items.length}안을 썼어요. 마음에 드는 안을 복사해 쓰세요.`;
+      toast('홍보 글을 만들었어요.');
+    } finally {
+      promoState.busy = false;
+      $('#promoGo').disabled = false;
+    }
+  }
+
+  function copyPromoAll() {
+    const text = promoState.list.filter((x) => x.text).map((x, i) => `[${x.title || `${i + 1}안`}]\n${x.text}`).join('\n\n———\n\n');
+    if (!text) { toast('복사할 글이 없어요.'); return; }
+    copyText(text, '홍보 글 전체를 복사했어요.');
+  }
+
+  /* ────────────────────────── 타로 배열 고르기 (4종 확장) ────────────────────────── */
+  const SPREAD_ORDER = ['one', 'three', 'celtic', 'choice', 'love', 'path'];
+
+  function spreadOfId(id) { return window.Tarot.SPREADS[id] || window.Tarot.SPREADS.three; }
+
+  function renderSpreadPicker() {
+    const box = $('#tarotSpreads');
+    if (!box) return;
+    const cur = $('#tarotSpread').value || 'three';
+    box.innerHTML = SPREAD_ORDER.map((id) => {
+      const s = spreadOfId(id);
+      return `<button type="button" class="spread-btn" role="radio" data-spread="${id}" aria-checked="${id === cur}">
+        <b>${esc(s.name)}</b><span>${s.cards}장</span></button>`;
+    }).join('');
+    syncSpreadUI();
+  }
+
+  function syncSpreadUI() {
+    const id = $('#tarotSpread').value || 'three';
+    const s = spreadOfId(id);
+    $$('#tarotSpreads .spread-btn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.spread === id)));
+    const box = $('#tarotSpreadPositions');
+    if (box) {
+      const opts = { a: ($('#tarotPathA') && $('#tarotPathA').value.trim()) || 'A', b: ($('#tarotPathB') && $('#tarotPathB').value.trim()) || 'B' };
+      box.innerHTML = s.positions.map((pos, i) => `<div class="sp-pos"><i>${i + 1}번째</i><span>${esc(spreadPosName(pos, id, opts))}</span></div>`).join('');
+    }
+    const hint = $('#tarotSpreadHint');
+    if (hint) hint.textContent = s.desc;
+    const wrap = $('#tarotPathWrap');
+    if (wrap) {
+      const need = id === 'path' || id === 'choice';
+      wrap.hidden = !need;
+      if (need) {
+        const a = $('#tarotPathA'), b = $('#tarotPathB');
+        a.previousElementSibling.textContent = id === 'choice' ? '양자택일 — 첫째 선택지' : '갈림길 — 첫째 선택지';
+        b.previousElementSibling.textContent = id === 'choice' ? '양자택일 — 둘째 선택지' : '갈림길 — 둘째 선택지';
+        a.placeholder = id === 'choice' ? '예) 지금 회사를 그만두기' : '예) 지금 회사에 남기';
+        b.placeholder = id === 'choice' ? '예) 새 일을 시작하기' : '예) 이직하기';
+      }
+    }
+  }
+
+  function spreadPosName(pos, id, opts) {
+    let name = pos.name;
+    if (id === 'choice') {
+      if (opts) {
+        name = name.replace('{A}', opts.a).replace('{B}', opts.b);
+      } else {
+        name = name.replace('{A}', 'A').replace('{B}', 'B');
+      }
+    }
+    return name;
+  }
+
+  /** 선택지 이름({A}·{B})을 넣은 배열 (화면·프롬프트 공용) */
+  function spreadWithOptions(st) {
+    const id = st.spread.id;
+    if (!st.pathOpts) return st.spread;
+    const positions = st.spread.positions.map((p) => {
+      const q = Object.assign({}, p);
+      q.name = spreadPosName(p, id, st.pathOpts);
+      if (id === 'choice') {
+        q.how = String(p.how).replace('{A}', st.pathOpts.a).replace('{B}', st.pathOpts.b);
+      }
+      return q;
+    });
+    return Object.assign({}, st.spread, { positions });
   }
 
   /* ────────────────────────── 이벤트 연결 ────────────────────────── */
@@ -1403,12 +1966,24 @@
     });
 
     // 타로
-    $('#tarotSpread').addEventListener('change', () => {
-      const s = window.Tarot.SPREADS[$('#tarotSpread').value];
-      $('#tarotSpreadHint').textContent = s.desc;
-      $('#tarotPathWrap').hidden = s.id !== 'path';
+    $('#tarotSpread').addEventListener('change', syncSpreadUI);
+    $('#tarotSpreads').addEventListener('click', (e) => {
+      const b = e.target.closest('.spread-btn');
+      if (!b) return;
+      $('#tarotSpread').value = b.dataset.spread;
+      syncSpreadUI();
     });
-    $('#tarotSpreadHint').textContent = window.Tarot.SPREADS[$('#tarotSpread').value].desc;
+    $('#tarotSpreads').addEventListener('keydown', (e) => {
+      const b = e.target.closest('.spread-btn');
+      if (!b || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      $('#tarotSpread').value = b.dataset.spread;
+      syncSpreadUI();
+    });
+    ['#tarotPathA', '#tarotPathB'].forEach((sel) => {
+      const inp = $(sel);
+      if (inp) inp.addEventListener('input', () => syncSpreadUI());
+    });
     $('#tarotShuffle').addEventListener('click', () => startTarotShuffle('tarot'));
     $('#tarotReset').addEventListener('click', () => resetTarotView('tarot'));
     $('#tarotBack').addEventListener('click', () => hideResult('tarot'));
@@ -1439,6 +2014,134 @@
       $('#mixedFollow').value = '';
       askFollowup('mixed', v);
     });
+
+    // ── 브랜드 설정 ──
+    if ($('#brandName')) {
+      ['#brandName', '#brandCounselor'].forEach((sel) => $(sel).addEventListener('input', () => renderBrandPreview()));
+      const pairs = [['#brandPoint', '#brandPointHex'], ['#brandCover', '#brandCoverHex'], ['#brandPaper', '#brandPaperHex'], ['#brandInk', '#brandInkHex'], ['#brandCoverText', '#brandCoverTextHex']];
+      pairs.forEach(([colorSel, hexSel]) => {
+        const c = $(colorSel), h = $(hexSel);
+        if (!c || !h) return;
+        c.addEventListener('input', () => { h.value = c.value; renderBrandPreview(); });
+        h.addEventListener('input', () => {
+          if (/^#[0-9a-fA-F]{6}$/.test(h.value)) { c.value = h.value; renderBrandPreview(); }
+        });
+      });
+      $('#brandFont').addEventListener('change', () => {
+        const b = brandFromForm();
+        const note = $('#brandFontNote');
+        if (note) note.textContent = (window.Brand.FONTS.find((f) => f.id === b.font) || {}).note || '';
+        renderBrandPreview();
+      });
+      $('#brandCoverTextAuto').addEventListener('click', () => {
+        $('#brandCoverTextHex').value = '';
+        const plan = window.Brand.coverPlan(window.Brand.normalize(Object.assign({}, brandFromForm(), { coverText: '' })));
+        $('#brandCoverText').value = plan.ink;
+        renderBrandPreview();
+      });
+      $('#brandCoverPick').addEventListener('click', () => $('#brandCoverFile').click());
+      $('#brandCoverFile').addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) addCoverFile(f);
+        e.target.value = '';
+      });
+      $('#brandCoverClear').addEventListener('click', () => selectCover('hanji'));
+      $('#brandSave').addEventListener('click', saveBrandForm);
+      $('#brandReset').addEventListener('click', () => {
+        if (!confirm('브랜드 설정을 기본값으로 되돌릴까요? 올린 표지는 지워지지 않습니다.')) return;
+        const covers = window.Brand.normalize(state.settings.brand).covers;
+        state.settings.brand = window.Brand.normalize(Object.assign({}, window.Brand.DEFAULT, { covers }));
+        saveSettings();
+        syncBrandForm();
+        if (reportState.rep && !reportState.aiBusy) renderReport();
+        toast('기본값으로 되돌렸어요.');
+      });
+      // 표지 갤러리 (분석지·브랜드 두 곳 모두)
+      ['#brandCovers', '#reportCovers'].forEach((sel) => {
+        const box = $(sel);
+        if (!box) return;
+        box.addEventListener('click', (e) => {
+          const del = e.target.closest('[data-del-cover]');
+          if (del) { e.stopPropagation(); deleteCover(del.dataset.delCover); return; }
+          if (e.target.closest('[data-add-cover]')) { setMode('brand'); $('#brandCoverFile').click(); return; }
+          const item = e.target.closest('[data-cover]');
+          if (item) selectCover(item.dataset.cover);
+        });
+        box.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          const item = e.target.closest('[data-cover], [data-add-cover]');
+          if (!item) return;
+          e.preventDefault();
+          if (item.dataset.addCover) { setMode('brand'); $('#brandCoverFile').click(); }
+          else selectCover(item.dataset.cover);
+        });
+      });
+    }
+
+    // ── 홍보 글 ──
+    if ($('#promoGo')) {
+      $('#promoExamples').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-preset]');
+        if (!b) return;
+        const p = window.Promo.PRESETS.find((x) => x.id === b.dataset.preset);
+        if (p) { $('#promoPrompt').value = p.text; $('#promoPrompt').focus(); }
+      });
+      $$('#promoCount .seg-btn').forEach((b) => b.addEventListener('click', () => setPromoCount(b.dataset.count)));
+      $('#promoChannel').addEventListener('change', syncPromoChannel);
+      $('#promoSavePrompt').addEventListener('click', savePromoPrompt);
+      $('#promoPresetLoad').addEventListener('click', loadPromoPrompt);
+      $('#promoPresetDel').addEventListener('click', deletePromoPrompt);
+      $('#promoGo').addEventListener('click', generatePromo);
+      $('#promoReset').addEventListener('click', () => {
+        promoState.list = [];
+        $('#promoBody').hidden = true;
+        $('#promoEmpty').hidden = false;
+        $('#promoResults').innerHTML = '';
+        hideResult('promo');
+      });
+      $('#promoBack').addEventListener('click', () => hideResult('promo'));
+      $('#promoCopyAll').addEventListener('click', copyPromoAll);
+      $('#promoResults').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-copy]');
+        if (!b) return;
+        const item = promoState.list[Number(b.dataset.copy)];
+        if (!item || !item.text) { toast('복사할 글이 없어요.'); return; }
+        copyText(item.text, '이 안을 복사했어요.');
+      });
+    }
+
+    // ── 분석지 ──
+    if ($('#reportGo')) {
+      $$('#reportWho .seg-btn').forEach((b) => b.addEventListener('click', () => setReportWho(Number(b.dataset.who))));
+      $('#reportTopics').addEventListener('click', (e) => {
+        const b = e.target.closest('.topic-btn');
+        if (b) setReportTopic(b.dataset.topic);
+      });
+      $('#reportTopics').addEventListener('keydown', (e) => {
+        const b = e.target.closest('.topic-btn');
+        if (!b || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        setReportTopic(b.dataset.topic);
+      });
+      $('#reportTopic').addEventListener('change', () => setReportTopic($('#reportTopic').value));
+      $('#reportGo').addEventListener('click', buildReportNow);
+      $('#reportBack').addEventListener('click', () => hideResult('report'));
+      $('#reportReset').addEventListener('click', () => {
+        reportState.data = null;
+        reportState.rep = null;
+        reportState.aiDone = false;
+        $('#reportBody').hidden = true;
+        $('#reportEmpty').hidden = false;
+        $('#reportPages').innerHTML = '';
+        $('#reportAIProgress').textContent = '';
+        hideResult('report');
+        initPeople($('#reportPeople'), reportState.who);
+      });
+      $('#reportPrint').addEventListener('click', printReport);
+      $('#reportSaveHTML').addEventListener('click', saveReportHTML);
+      $('#reportAI').addEventListener('click', deepenReport);
+      $('#reportChat').addEventListener('click', reportToChat);
+    }
 
     // 사람 삭제 (위임)
     document.addEventListener('click', (e) => {
@@ -1689,6 +2392,11 @@
     if (want && ['saju', 'tarot', 'mixed', 'history'].includes(want)) state.mode = want;
     initPeople($('#sajuPeople'), 1);
     initPeople($('#mixedPeople'), 1);
+    initReportView();
+    renderSpreadPicker();
+    syncBrandForm();
+    initPromoView();
+    setPromoCount(3);
     $('#sajuAddWrap').hidden = true;
     $('#mixedAddWrap').hidden = true;
     bind();

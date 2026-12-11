@@ -128,12 +128,20 @@
 - 헤어지라·참으라 같은 결론을 대신 내리지 않는다. 무엇을 확인하면 스스로 정할 수 있는지 알려 준다.
 `.trim();
 
+  /* ─────────────────────── 상담실 이름·상담사 (브랜드) ─────────────────────── */
+  // 내 브랜드 설정의 상호·상담사 닉네임을 지침 맨 앞에 넣는다.
+  function persona(brand) {
+    if (!brand || !brand.name) return '';
+    const who = brand.counselor ? `${brand.name}의 ${brand.counselor}` : brand.name;
+    return `너는 '${brand.name}' 상담실에서 일하는 상담사다. 자기소개를 할 때만 '${who}'라고 밝히고, 그 밖에는 상담실 이름을 반복해 말하지 않는다.`;
+  }
+
   /* ─────────────────────── 사주 프롬프트 ─────────────────────── */
   // answerMode: 'chat'(기본, 채팅에 붙여 넣는 글) | 'phone'(전화로 말하듯 풍성하게)
-  function sajuSystem(kind, answerMode) {
-    const parts = [기본, answerMode === 'phone' ? 사주형식 : 채팅형식];
+  function sajuSystem(kind, answerMode, brand) {
+    const parts = [persona(brand), 기본, answerMode === 'phone' ? 사주형식 : 채팅형식];
     if (kind && kind !== 'personal' && kind !== 'counsel') parts.push(궁합추가);
-    return parts.join('\n\n');
+    return parts.filter(Boolean).join('\n\n');
   }
 
   function sajuUser({ brief, concern, kind }) {
@@ -149,8 +157,8 @@
   }
 
   /* ─────────────────────── 타로 프롬프트 ─────────────────────── */
-  function tarotSystem(answerMode) {
-    return [기본, answerMode === 'phone' ? 타로형식 : 타로채팅형식].join('\n\n');
+  function tarotSystem(answerMode, brand) {
+    return [persona(brand), 기본, answerMode === 'phone' ? 타로형식 : 타로채팅형식].filter(Boolean).join('\n\n');
   }
 
   function tarotUser({ spread, drawn, story, question }) {
@@ -187,10 +195,10 @@
   }
 
   /* ─────────────────────── 통합 프롬프트 ─────────────────────── */
-  function mixedSystem(kind, answerMode) {
-    const parts = [기본, answerMode === 'phone' ? 통합형식 : 통합채팅형식];
+  function mixedSystem(kind, answerMode, brand) {
+    const parts = [persona(brand), 기본, answerMode === 'phone' ? 통합형식 : 통합채팅형식];
     if (kind && kind !== 'personal' && kind !== 'counsel') parts.push(궁합추가);
-    return parts.join('\n\n');
+    return parts.filter(Boolean).join('\n\n');
   }
 
   function mixedUser({ brief, concern, kind, spread, drawn, story, question }) {
@@ -226,7 +234,7 @@
   }
 
   /* ─────────────────────── 추가 질문 ─────────────────────── */
-  function followupSystem(mode, answerMode) {
+  function followupSystem(mode, answerMode, brand) {
     let 형식;
     if (answerMode === 'phone') {
       형식 = mode === 'tarot'
@@ -238,6 +246,7 @@
         : '채팅에 그대로 붙여 넣는 글. 소제목·번호·이모지 없이, 한 줄에 한 문장씩 1~2문장마다 줄을 바꾼다. 400~650자, 5~8줄. 첫 줄에서 물음에 바로 답한다.';
     }
     return [
+      persona(brand),
       기본,
       '',
       '## 지금은 추가 질문 자리다',
@@ -249,7 +258,7 @@
       '- 자료에 있는 근거 가운데 이 물음에 닿는 것 한두 개만 짚는다.',
       '- 마지막에 오늘 해 볼 수 있는 작은 행동 하나를 남긴다.',
       `- ${형식}`,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
   }
 
   // 앞선 문답을 통째로 넣으면 길어지므로, 최근 것부터 넣고 넘치는 앞부분은 질문만 남긴다
@@ -287,9 +296,35 @@
     return out.join('\n');
   }
 
+  /* ─────────────────────── 분석지 챕터 심화 (AI) ─────────────────────── */
+  function reportChapter({ brand, chapter, brief, concern }) {
+    const system = [
+      persona(brand),
+      기본,
+      '',
+      '## 지금은 분석지 한 장을 더 깊이 쓰는 자리다',
+      '- 종이로 인쇄되는 분석지의 한 챕터에 들어갈 글이다. 채팅 답장이 아니라 책의 한 장처럼 쓴다.',
+      '- 소제목·이모지·번호 목록·표를 쓰지 않는다. 3~4문단, 550~800자.',
+      '- 첫 문단은 이미 분석지에 적힌 내용을 한 줄로 받아 주고, 이어서 그 사람만의 구체적인 장면을 그린다.',
+      '- 사주 근거(일간·십성·대운·세운)는 괄호 없이 자연스럽게 한 번만 짚는다. 용어를 늘어놓지 않는다.',
+      '- 병 이름·진단·약·수익 금액·보장하는 말을 쓰지 않는다. 시기는 양력 연·월로만 말한다.',
+      '- 마지막 문단은 오늘부터 할 수 있는 한 가지로 맺는다.',
+    ].filter(Boolean).join('\n');
+    const user = [
+      `# 분석지 챕터: ${chapter}`,
+      '',
+      '# 내담자의 고민',
+      (concern || '').trim() || '(따로 적지 않았다 — 이 챕터에 맞는 주제로 쓴다)',
+      '',
+      brief,
+    ].join('\n');
+    return { system, user };
+  }
+
   const Prompts = {
     기본, 사주형식, 타로형식, 통합형식, 채팅형식, 타로채팅형식, 통합채팅형식, 궁합추가,
     sajuSystem, sajuUser, tarotSystem, tarotUser, mixedSystem, mixedUser, followupSystem, followupUser,
+    persona, reportChapter,
   };
   root.Prompts = Prompts;
   if (typeof module !== 'undefined' && module.exports) module.exports = Prompts;

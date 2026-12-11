@@ -67,6 +67,9 @@
       <button class="mode-tab" role="tab" data-mode="saju" aria-selected="true" id="tab-saju">사주·궁합</button>
       <button class="mode-tab" role="tab" data-mode="tarot" aria-selected="false" id="tab-tarot">타로</button>
       <button class="mode-tab" role="tab" data-mode="mixed" aria-selected="false" id="tab-mixed">사주+타로</button>
+      <button class="mode-tab" role="tab" data-mode="report" aria-selected="false" id="tab-report" hidden>분석지</button>
+      <button class="mode-tab" role="tab" data-mode="brand" aria-selected="false" id="tab-brand" hidden>브랜드</button>
+      <button class="mode-tab" role="tab" data-mode="promo" aria-selected="false" id="tab-promo" hidden>홍보 글</button>
     </nav>
     <div class="top-actions">
       <button class="icon-btn" id="btnHistory" title="상담 기록" aria-label="상담 기록">🗂️<span class="icon-label">기록</span></button>
@@ -170,12 +173,16 @@
         </div>
         <div class="field">
           <label for="tarotSpread">배열</label>
-          <select id="tarotSpread">
-            <option value="three">과거 · 현재 · 미래 (3장)</option>
+          <div class="spread-picker" id="tarotSpreads" role="radiogroup" aria-label="타로 배열 고르기"></div>
+          <select id="tarotSpread" class="sr-only" tabindex="-1" aria-hidden="true">
+            <option value="one">원카드 (1장)</option>
+            <option value="three" selected>쓰리카드 (3장)</option>
+            <option value="celtic">켈틱 크로스 (10장)</option>
+            <option value="choice">원형 · 양자택일 (7장)</option>
             <option value="love">상대의 마음 (3장)</option>
             <option value="path">갈림길 (4장)</option>
-            <option value="one">오늘의 카드 (1장)</option>
           </select>
+          <div class="spread-positions" id="tarotSpreadPositions"></div>
           <p class="hint" id="tarotSpreadHint"></p>
         </div>
         <div class="field">
@@ -191,8 +198,7 @@
           <input id="tarotPathA" type="text" placeholder="예) 지금 회사에 남기" />
           <label for="tarotPathB">갈림길 — 둘째 선택지</label>
           <input id="tarotPathB" type="text" placeholder="예) 이직하기" />
-        </div>
-        <div class="row-btns">
+        </div>        <div class="row-btns">
           <button type="button" class="btn primary" id="tarotShuffle">🃏 카드 섞기</button>
           <button type="button" class="btn ghost" id="tarotReset">처음부터</button>
         </div>
@@ -313,6 +319,216 @@
       </div>
     </section>
 
+    <!-- ═════════ 분석지 (60~80쪽) ═════════ -->
+    <section class="view report-view" id="view-report" role="tabpanel" aria-labelledby="tab-report" hidden>
+      <div class="panel form-panel">
+        <h2 class="panel-title">분석지 만들기</h2>
+        <p class="panel-foot tight">표지·목차·원국표·오행 도표·대운·세운·아홉 주제·처방까지 <b>60~80쪽</b>으로 만듭니다.</p>
+        <div class="field">
+          <label>누구의 사주인가요</label>
+          <div class="seg" id="reportWho" role="radiogroup" aria-label="분석지 대상">
+            <button type="button" class="seg-btn" data-who="1" aria-pressed="true">1인 사주</button>
+            <button type="button" class="seg-btn" data-who="2" aria-pressed="false">2인 궁합</button>
+          </div>
+        </div>
+        <div id="reportPeople"></div>
+        <div class="field">
+          <label for="reportTopic">주제</label>
+          <div class="topic-picker" id="reportTopics" role="radiogroup" aria-label="분석지 주제"></div>
+          <select id="reportTopic" class="sr-only" tabindex="-1" aria-hidden="true">
+            <option value="comprehensive" selected>종합</option>
+            <option value="money">재물·사업</option>
+            <option value="love">애정·인연</option>
+            <option value="work">직업·적성</option>
+            <option value="health">건강·생활</option>
+            <option value="people">대인·관계</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>표지</label>
+          <div id="reportCovers" class="cover-gallery" role="group" aria-label="표지 고르기"></div>
+          <p class="hint">표지를 고르면 그 위에 <b>내담자 이름 · 주제 리포트 · 상담실 이름</b>이 자동으로 얹힙니다. 표지를 더 만들려면 <b>브랜드</b> 탭에서 이미지를 올리세요.</p>
+        </div>
+        <div class="field">
+          <label for="reportConcern">고민 <span class="opt">(있으면 적어 주세요)</span></label>
+          <textarea id="reportConcern" rows="3" placeholder="예) 올해 안에 이직을 하는 게 좋을까요? 사업을 시작해도 될까요?"></textarea>
+        </div>
+        <div class="row-btns">
+          <button type="button" class="btn primary" id="reportGo">📜 분석지 만들기</button>
+          <button type="button" class="btn ghost" id="reportReset">처음부터</button>
+        </div>
+        <p class="panel-foot">API 키 없이도 명리 기본 해석으로 60쪽 이상 나옵니다. 키가 있으면 분석지 아래 <b>[✨ AI로 깊이 쓰기]</b>로 주제별 해석을 더할 수 있어요.</p>
+      </div>
+
+      <div class="panel result-panel" id="reportResult">
+        <div class="empty-state" id="reportEmpty">
+          <div class="empty-icon" aria-hidden="true">📜</div>
+          <p>생년월일을 넣고 분석지를 만들면<br />여기에 책처럼 펼쳐져요.</p>
+          <p class="empty-sub">인쇄(PDF)·HTML 저장·AI 상담으로 바로 이어집니다.</p>
+        </div>
+        <div id="reportBody" hidden>
+          <div class="rpt-toolbar">
+            <button class="btn ghost small back-btn" id="reportBack" type="button">← 입력으로</button>
+            <div class="rpt-tools">
+              <button class="btn primary small" id="reportPrint" type="button">🖨 PDF 저장 / 인쇄</button>
+              <button class="btn ghost small" id="reportSaveHTML" type="button">💾 HTML 파일 저장</button>
+              <button class="btn ghost small" id="reportAI" type="button">✨ AI로 깊이 쓰기</button>
+              <button class="btn ghost small" id="reportChat" type="button">💬 이 사주로 AI 상담하기</button>
+            </div>
+          </div>
+          <div class="rpt-meta">
+            <span id="reportCount"></span>
+            <span id="reportAIProgress" role="status" aria-live="polite"></span>
+          </div>
+          <div id="reportPages" class="rpt-pages"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════ 내 브랜드 설정 ═════════ -->
+    <section class="view brand-view" id="view-brand" role="tabpanel" aria-labelledby="tab-brand" hidden>
+      <div class="panel form-panel">
+        <h2 class="panel-title">내 브랜드 설정</h2>
+        <p class="panel-foot tight">바꾸는 즉시 오른쪽(폰은 아래) 미리보기와 분석지에 그대로 들어가요.</p>
+        <div class="field">
+          <label for="brandName">표시 브랜드명</label>
+          <input id="brandName" type="text" maxlength="24" placeholder="운명상담실" />
+          <p class="hint">분석지 표지·머리글·화면 위쪽에 나옵니다.</p>
+        </div>
+        <div class="field">
+          <label for="brandCounselor">상담사 닉네임</label>
+          <input id="brandCounselor" type="text" maxlength="20" placeholder="상담사" />
+          <p class="hint">AI 풀이와 채팅 자기소개, 분석지 맺음말에 함께 쓰입니다.</p>
+        </div>
+        <div class="brand-colors">
+          <div class="field">
+            <label for="brandPoint">포인트 색</label>
+            <div class="color-row"><input id="brandPoint" type="color" value="#e8c07d" /><input id="brandPointHex" type="text" maxlength="7" class="hex" aria-label="포인트 색 코드" /></div>
+          </div>
+          <div class="field">
+            <label for="brandCover">표지 배경 색</label>
+            <div class="color-row"><input id="brandCover" type="color" value="#1b1420" /><input id="brandCoverHex" type="text" maxlength="7" class="hex" aria-label="표지 색 코드" /></div>
+          </div>
+          <div class="field">
+            <label for="brandPaper">본문 종이 톤</label>
+            <div class="color-row"><input id="brandPaper" type="color" value="#fbf7ef" /><input id="brandPaperHex" type="text" maxlength="7" class="hex" aria-label="종이 색 코드" /></div>
+          </div>
+          <div class="field">
+            <label for="brandInk">본문 글씨 색</label>
+            <div class="color-row"><input id="brandInk" type="color" value="#2a2430" /><input id="brandInkHex" type="text" maxlength="7" class="hex" aria-label="글씨 색 코드" /></div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="brandFont">분석지 폰트</label>
+          <select id="brandFont"></select>
+          <p class="hint" id="brandFontNote"></p>
+        </div>
+        <div class="field">
+          <label>표지 고르기 <span class="opt">(기본 6종 + 내가 올린 표지)</span></label>
+          <div id="brandCovers" class="cover-gallery" role="group" aria-label="표지 고르기"></div>
+          <p class="hint" id="brandCoverCount"></p>
+        </div>
+        <div class="field">
+          <label for="brandCoverText">표지 글씨 색</label>
+          <div class="color-row">
+            <input id="brandCoverText" type="color" value="#f6efdf" />
+            <input id="brandCoverTextHex" type="text" maxlength="7" class="hex" aria-label="표지 글씨 색 코드" />
+            <button type="button" class="btn ghost small" id="brandCoverTextAuto">자동</button>
+          </div>
+          <p class="hint">표지가 밝으면 어두운 글씨, 어두우면 밝은 글씨가 잘 보여요. [자동]은 표지에 맞춰 골라 줍니다.</p>
+        </div>
+        <div class="field">
+          <label>내 표지 이미지</label>
+          <input type="file" id="brandCoverFile" accept="image/*" hidden />
+          <div class="row-btns">
+            <button type="button" class="btn ghost small" id="brandCoverPick">🖼 표지 이미지 추가</button>
+            <button type="button" class="btn ghost small" id="brandCoverClear">기본 표지로</button>
+          </div>
+          <p class="hint" id="brandCoverMsg">올린 표지는 여러 장 쌓이고, 이 기기에만 저장됩니다. 표지 위 글자는 자동으로 얹힙니다.</p>
+        </div>
+        <div class="row-btns">
+          <button type="button" class="btn primary" id="brandSave">저장</button>
+          <button type="button" class="btn ghost" id="brandReset">기본값으로</button>
+        </div>
+      </div>
+      <div class="panel result-panel">
+        <h2 class="panel-title">실시간 미리보기</h2>
+        <div id="brandPreview" class="brand-preview"></div>
+      </div>
+    </section>
+
+    <!-- ═════════ 홍보 글 (스레드·인스타·블로그) ═════════ -->
+    <section class="view promo-view" id="view-promo" role="tabpanel" aria-labelledby="tab-promo" hidden>
+      <div class="panel form-panel">
+        <h2 class="panel-title">📣 홍보 글</h2>
+        <p class="panel-foot tight">스레드·인스타·블로그에 올릴 글을 <b>1~5안</b>으로 만들어 드려요.</p>
+        <div class="field">
+          <label for="promoPrompt">어떤 글인가요?</label>
+          <textarea id="promoPrompt" rows="4" placeholder="예) 오늘의 무토 일간 하루를 후킹을 넣어서 써 줘"></textarea>
+          <div class="promo-examples" id="promoExamples" role="group" aria-label="예시 프롬프트"></div>
+        </div>
+        <div class="field">
+          <label>몇 안?</label>
+          <div class="seg" id="promoCount" role="radiogroup" aria-label="생성 개수">
+            <button type="button" class="seg-btn" data-count="1" aria-pressed="false">1안</button>
+            <button type="button" class="seg-btn" data-count="2" aria-pressed="false">2안</button>
+            <button type="button" class="seg-btn" data-count="3" aria-pressed="true">3안</button>
+            <button type="button" class="seg-btn" data-count="4" aria-pressed="false">4안</button>
+            <button type="button" class="seg-btn" data-count="5" aria-pressed="false">5안</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="promoChannel">채널 / 형식</label>
+          <select id="promoChannel">
+            <option value="thread" selected>스레드 · 타래 (1/2 + 2/2)</option>
+            <option value="thread_single">스레드 · 한 줄글</option>
+            <option value="insta">인스타그램 · 캡션</option>
+            <option value="blog">블로그 · 지식iN</option>
+          </select>
+          <p class="hint" id="promoChannelHint"></p>
+        </div>
+        <div class="field">
+          <label for="promoLink">링크 <span class="opt">(선택)</span></label>
+          <input id="promoLink" type="text" placeholder="예) https://open.kakao.com/o/... 또는 프로필 링크" />
+          <p class="hint">글 맨 끝에 한 번만 자연스럽게 넣습니다. 비우면 넣지 않아요.</p>
+        </div>
+        <div class="field">
+          <label for="promoPresetList">내 프롬프트</label>
+          <div class="row-btns">
+            <button type="button" class="btn ghost small" id="promoSavePrompt">+ 현재 프롬프트 저장</button>
+            <select id="promoPresetList" aria-label="저장한 프롬프트"><option value="">저장한 프롬프트 없음</option></select>
+            <button type="button" class="btn ghost small" id="promoPresetLoad">불러오기</button>
+            <button type="button" class="btn ghost small" id="promoPresetDel">삭제</button>
+          </div>
+          <p class="hint" id="promoPresetMsg">저장한 프롬프트는 이 기기에만 남아요.</p>
+        </div>
+        <div class="row-btns">
+          <button type="button" class="btn primary" id="promoGo">📣 홍보 글 만들기</button>
+          <button type="button" class="btn ghost" id="promoReset">처음부터</button>
+        </div>
+        <p class="panel-foot">AI 키가 없으면 <b>데모 문구</b>로 흐름을 먼저 볼 수 있어요. 키를 넣으면 내 프롬프트에 맞춰 새로 씁니다.</p>
+      </div>
+
+      <div class="panel result-panel" id="promoResult">
+        <div class="empty-state" id="promoEmpty">
+          <div class="empty-icon" aria-hidden="true">📣</div>
+          <p>어떤 글을 올릴지 적고<br />홍보 글을 만들면 여기에 나와요.</p>
+          <p class="empty-sub">안마다 따로 복사할 수 있어요.</p>
+        </div>
+        <div id="promoBody" hidden>
+          <div class="result-head">
+            <button class="btn ghost small back-btn" id="promoBack" type="button">← 입력으로</button>
+            <h2 class="result-title" id="promoTitle">홍보 글</h2>
+            <div class="result-tools">
+              <button class="btn ghost small" id="promoCopyAll" type="button">📋 전체 복사</button>
+            </div>
+          </div>
+          <p class="hint" id="promoNote"></p>
+          <div id="promoResults" class="promo-results"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ═════════ 기록 ═════════ -->
     <section class="view history-view" id="view-history" role="tabpanel" hidden>
       <div class="panel wide">
@@ -338,6 +554,9 @@
     <button class="tab-btn active" data-mode="saju">🌗<span>사주·궁합</span></button>
     <button class="tab-btn" data-mode="tarot">🎴<span>타로</span></button>
     <button class="tab-btn" data-mode="mixed">✨<span>통합</span></button>
+    <button class="tab-btn" data-mode="report" hidden>📜<span>분석지</span></button>
+    <button class="tab-btn" data-mode="brand" hidden>🎨<span>브랜드</span></button>
+    <button class="tab-btn" data-mode="promo" hidden>📣<span>홍보</span></button>
     <button class="tab-btn" data-mode="history">🗂️<span>기록</span></button>
   </nav>
 </div>
@@ -432,6 +651,10 @@
 <script src="saju.js"></script>
 <script src="tarot.js"></script>
 <script src="prompts.js"></script>
+<script src="report-text.js"></script>
+<script src="report.js"></script>
+<script src="brand.js"></script>
+<script src="promo.js"></script>
 <script src="app.js"></script>
 <script>
 /* 새 버전을 올렸을 때, 예전에 저장된 화면 조각과 새 화면이 섞여 버튼이 안 먹는 순간을 막는다.

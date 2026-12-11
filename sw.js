@@ -3,7 +3,7 @@
  * AI 답변은 저장하지 않습니다. (API 요청은 캐시하지 않고 그대로 서버로 보냅니다)
  * 앱을 고친 뒤에는 아래 VERSION 글자를 바꿔 주세요. 그래야 새 파일로 바뀝니다.
  */
-const VERSION = 'sajutaro-v1.0.3';
+const VERSION = 'sajutaro-v2.0.0';
 const SHELL = [
   './',
   './index.html',
@@ -11,6 +11,10 @@ const SHELL = [
   './saju.js',
   './tarot.js',
   './prompts.js',
+  './report-text.js',
+  './report.js',
+  './brand.js',
+  './promo.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon.svg',

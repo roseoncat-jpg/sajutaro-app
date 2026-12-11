@@ -1,0 +1,227 @@
+/*!
+ * brand.js — 내 브랜드 설정과 표지 (v2.0)
+ * ---------------------------------------------------------------------------
+ *  · 표시 브랜드명·상담사 닉네임·포인트 색·표지·종이 톤·본문 글씨·폰트를 한곳에서.
+ *  · 표지는 기본 6종 + 내가 올린 이미지 여러 장(갤러리)을 골라 쓸 수 있고,
+ *    고른 표지 위에 '내담자 이름 + 주제 리포트 + 브랜드/상담사' 글자가 자동으로 얹힙니다.
+ *  · 값은 이 브라우저(localStorage)에만 저장됩니다. 서버로 보내지 않습니다.
+ * ---------------------------------------------------------------------------
+ */
+(function (root) {
+  'use strict';
+
+  const DEFAULT = {
+    name: '운명상담실',
+    counselor: '상담사',
+    point: '#e8c07d',
+    cover: '#1b1420',
+    paper: '#fbf7ef',
+    ink: '#2a2430',
+    font: 'myeongjo',
+    coverId: 'hanji',      // 기본 표지 또는 내가 올린 표지 id
+    coverText: '',         // 표지 글씨 색 (비우면 표지마다 맞는 색)
+    covers: [],            // 내가 올린 표지 [{id, name, data}]
+    coverImg: '',          // 예전 버전 호환
+  };
+
+  const FONTS = [
+    { id: 'myeongjo', name: '명조 (바탕)', stack: "'Batang','바탕','Nanum Myeongjo','Noto Serif KR',serif", note: '분석지에 가장 잘 맞는 기본 명조' },
+    { id: 'gothic', name: '고딕 (깔끔)', stack: "'Pretendard','Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',system-ui,sans-serif", note: '읽기 편한 기본 고딕' },
+    { id: 'noto', name: '본명조 (차분)', stack: "'Noto Serif KR','Nanum Myeongjo','Batang',serif", note: '차분하고 단정한 명조' },
+    { id: 'nanum', name: '나눔고딕 (부드러움)', stack: "'Nanum Gothic','Malgun Gothic','Apple SD Gothic Neo',sans-serif", note: '부드럽고 둥근 고딕' },
+    { id: 'jeju', name: '제주명조 (고전)', stack: "'Jeju Myeongjo','Nanum Myeongjo','Batang',serif", note: '옛 책 같은 고전 느낌' },
+    { id: 'system', name: '기기 기본', stack: "system-ui,-apple-system,'Segoe UI','Malgun Gothic',sans-serif", note: '설치된 폰트 그대로' },
+  ];
+
+  /* 기본 제공 표지 6종 — 이미지 없이 색과 그라데이션으로 만든다 */
+  const COVERS = [
+    { id: 'hanji', name: '한지', bg: 'radial-gradient(120% 100% at 50% 0%, #f7eed9 0%, #efe3c8 45%, #e5d6b6 100%)', ink: '#3a2f22', point: '#8a6a2a', dark: false, sub: '전통 한지' },
+    { id: 'blackgold', name: '먹과 금', bg: 'radial-gradient(140% 110% at 50% 20%, #2b2219 0%, #171210 55%, #0f0c0b 100%)', ink: '#eed09a', point: '#e8c07d', dark: true, sub: '검정·금' },
+    { id: 'watercolor', name: '살구 수채화', bg: 'radial-gradient(120% 100% at 18% 12%, #fdeedd 0%, #f6d3bf 52%, #e9b9a4 100%)', ink: '#4a2f28', point: '#b5654f', dark: false, sub: '따뜻한 수채' },
+    { id: 'white', name: '여백', bg: 'linear-gradient(180deg, #ffffff 0%, #fbf9f5 60%, #f4f1ea 100%)', ink: '#2a2430', point: '#8a7a5a', dark: false, sub: '심플 화이트' },
+    { id: 'night', name: '밤하늘', bg: 'radial-gradient(130% 100% at 72% 18%, #3b3263 0%, #242444 55%, #171a30 100%)', ink: '#efe8fa', point: '#b9a6e8', dark: true, sub: '남색·보라' },
+    { id: 'sage', name: '연둣빛', bg: 'linear-gradient(155deg, #f0f5ec 0%, #dee8d7 55%, #cfdcc6 100%)', ink: '#2f3a2e', point: '#5c7a58', dark: false, sub: '차분한 초록' },
+  ];
+
+  const TOPIC_REPORT = {
+    comprehensive: { title: '사주 종합 리포트', short: '종합' },
+    money: { title: '사주 재물운 리포트', short: '재물운' },
+    love: { title: '사주 애정운 리포트', short: '애정운' },
+    work: { title: '사주 직업운 리포트', short: '직업운' },
+    health: { title: '사주 건강운 리포트', short: '건강운' },
+    people: { title: '사주 대인관계운 리포트', short: '대인관계운' },
+    couple: { title: '2인 궁합 리포트', short: '2인 궁합' },
+  };
+
+  function normalize(b) {
+    const out = Object.assign({}, DEFAULT, b || {});
+    if (!FONTS.some((f) => f.id === out.font)) out.font = 'myeongjo';
+    if (!/^#[0-9a-fA-F]{6}$/.test(out.point || '')) out.point = DEFAULT.point;
+    if (!/^#[0-9a-fA-F]{6}$/.test(out.cover || '')) out.cover = DEFAULT.cover;
+    if (!/^#[0-9a-fA-F]{6}$/.test(out.paper || '')) out.paper = DEFAULT.paper;
+    if (!/^#[0-9a-fA-F]{6}$/.test(out.ink || '')) out.ink = DEFAULT.ink;
+    out.name = String(out.name || '').trim().slice(0, 24) || DEFAULT.name;
+    out.counselor = String(out.counselor || '').trim().slice(0, 20) || DEFAULT.counselor;
+    // 예전 버전: coverImg 한 장 → 갤러리 첫 표지로 옮긴다
+    out.covers = Array.isArray(out.covers) ? out.covers.filter((c) => c && /^data:image\//.test(c.data || '')) : [];
+    if (out.coverImg && /^data:image\//.test(out.coverImg) && !out.covers.some((c) => c.data === out.coverImg)) {
+      out.covers.unshift({ id: 'c-old', name: '내 표지 1', data: out.coverImg });
+    }
+    out.coverImg = '';
+    out.covers = out.covers.slice(0, 12);
+    const ids = COVERS.map((c) => c.id).concat(out.covers.map((c) => c.id));
+    if (!ids.includes(out.coverId)) out.coverId = out.covers[0] ? out.covers[0].id : 'hanji';
+    if (out.coverText && !/^#[0-9a-fA-F]{6}$/.test(out.coverText)) out.coverText = '';
+    return out;
+  }
+
+  function fontOf(id) { return (FONTS.find((f) => f.id === id) || FONTS[0]).stack; }
+
+  function cssVars(b) {
+    const brand = normalize(b);
+    return {
+      '--brand-point': brand.point,
+      '--brand-cover': brand.cover,
+      '--brand-paper': brand.paper,
+      '--brand-ink': brand.ink,
+      '--brand-font': fontOf(brand.font),
+    };
+  }
+
+  /** 브랜드 값을 앱 전체에 입힌다 */
+  function apply(b, target) {
+    const el = target || (typeof document !== 'undefined' ? document.documentElement : null);
+    if (!el) return;
+    const brand = normalize(b);
+    const vars = cssVars(brand);
+    Object.keys(vars).forEach((k) => el.style.setProperty(k, vars[k]));
+    el.style.setProperty('--gold', brand.point);
+  }
+
+  /* ─────────────── 표지 계산 ─────────────── */
+  function luminance(hex) {
+    const h = String(hex || '').replace('#', '');
+    if (h.length !== 6) return 0.5;
+    const r = parseInt(h.slice(0, 2), 16) / 255;
+    const g = parseInt(h.slice(2, 4), 16) / 255;
+    const b = parseInt(h.slice(4, 6), 16) / 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  /** 지금 고른 표지의 배경·글씨 색·스크림을 계산한다 */
+  function coverPlan(b) {
+    const brand = normalize(b);
+    const preset = COVERS.find((c) => c.id === brand.coverId) || null;
+    const custom = brand.covers.find((c) => c.id === brand.coverId) || null;
+    const ink = brand.coverText || (preset ? preset.ink : '#f6efdf');
+    const point = preset ? preset.point : brand.point;
+    const lightText = luminance(ink) > 0.55;
+    const scrim = lightText
+      ? 'linear-gradient(180deg, rgba(0,0,0,.40) 0%, rgba(0,0,0,.16) 34%, rgba(0,0,0,.56) 100%)'
+      : 'linear-gradient(180deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,.12) 34%, rgba(255,255,255,.52) 100%)';
+    const style = custom
+      ? `background-image:${scrim}, url('${custom.data}');background-size:cover;background-position:center;background-repeat:no-repeat;`
+      : `background-image:${scrim}, ${preset ? preset.bg : 'linear-gradient(160deg,#f3e9d4,#e5d6b6)'};background-size:cover;`;
+    return {
+      isImage: !!custom, preset, custom, ink, point, lightText, scrim, style,
+      shadow: lightText ? '0 2px 16px rgba(0,0,0,.55)' : '0 2px 14px rgba(255,255,255,.65)',
+      panel: lightText ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.55)',
+      line: lightText ? 'rgba(255,255,255,.24)' : 'rgba(0,0,0,.16)',
+    };
+  }
+
+  /** 표지 위에 얹는 글자 */
+  function coverText(brand, opts) {
+    const b = normalize(brand);
+    const o = opts || {};
+    const topicKey = o.topic === 'couple' ? 'couple' : (TOPIC_REPORT[o.topic] ? o.topic : 'comprehensive');
+    const t = TOPIC_REPORT[topicKey];
+    return {
+      brand: b.name,
+      counselor: b.counselor,
+      name: o.name ? `${o.name}님` : '내담자님',
+      title: t.title,
+      short: t.short,
+      topicKey,
+    };
+  }
+
+  /* ─────────────── 실시간 미리보기 ─────────────── */
+  function previewHTML(brand, sample) {
+    const b = normalize(brand);
+    const s = Object.assign({
+      name: '김하늘', birth: '양력 1985년 4월 15일 09:30 · 여성',
+      topic: 'comprehensive', count: 66,
+      body: '사주는 태어난 해·달·날·시를 여덟 글자로 적은 지도입니다. 많은 기운은 무기로 쓰고, 적은 기운은 생활로 채우면 됩니다.',
+    }, sample || {});
+    const plan = coverPlan(b);
+    const txt = coverText(b, { name: s.name, topic: s.topic });
+    return `<div class="bp-wrap" style="--bp-point:${b.point};--bp-cover:${b.cover};--bp-paper:${b.paper};--bp-ink:${b.ink};--bp-font:${fontOf(b.font)};--bp-cover-ink:${plan.ink};--bp-cover-line:${plan.line};--bp-cover-panel:${plan.panel};--bp-shadow:${plan.shadow}">
+      <div class="bp-cover" style="${plan.style}">
+        <div class="bp-cover-top"><span class="bp-brand">${escapeHtml(txt.brand)}</span><span class="bp-counselor">${escapeHtml(txt.counselor)}</span></div>
+        <div class="bp-cover-mid">
+          <div class="bp-mark">☾</div>
+          <div class="bp-name">${escapeHtml(txt.name)}</div>
+          <div class="bp-title">${escapeHtml(txt.title)}</div>
+          <div class="bp-topic">${escapeHtml(txt.short)} · ${escapeHtml(String(s.count))}쪽</div>
+        </div>
+        <div class="bp-cover-bottom">
+          <div class="bp-line">${escapeHtml(s.birth)}</div>
+          <div class="bp-line small">${escapeHtml(txt.counselor)} · ${escapeHtml(txt.brand)}</div>
+        </div>
+      </div>
+      <div class="bp-paper" style="--bp-font:${fontOf(b.font)}">
+        <div class="bp-paper-head"><span>${escapeHtml(b.name)}</span><span>제1장 원국과 오행</span></div>
+        <div class="bp-h">큰 나무의 사주</div>
+        <p>${escapeHtml(s.body)}</p>
+        <p class="bp-dim">많은 기운은 무기로, 적은 기운은 생활로 채우세요.</p>
+        <div class="bp-foot"><span>${escapeHtml(b.counselor)}</span><span>1 / ${escapeHtml(String(s.count))}</span></div>
+      </div>
+    </div>`;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  /**
+   * 고른 이미지 파일을 표지 배경으로 쓸 수 있게 줄여 dataURL 로 만든다.
+   * (폰 사진 원본은 localStorage 에 다 들어가지 않으므로 줄인다)
+   */
+  function readImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) { reject(new Error('이미지를 고르지 않았어요.')); return; }
+      if (!/^image\//.test(file.type)) { reject(new Error('이미지 파일만 쓸 수 있어요. (JPG·PNG)')); return; }
+      if (file.size > 15 * 1024 * 1024) { reject(new Error('이미지가 너무 커요. 15MB 이하로 골라 주세요.')); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxW = 1100, maxH = 1550;
+          let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          const scale = Math.min(1, maxW / w, maxH / h);
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          const cx = cv.getContext('2d');
+          cx.drawImage(img, 0, 0, w, h);
+          const data = cv.toDataURL('image/jpeg', 0.8);
+          URL.revokeObjectURL(url);
+          resolve(data);
+        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('이미지를 읽지 못했어요. 다른 파일로 해 보세요.')); };
+      img.src = url;
+    });
+  }
+
+  const Brand = {
+    DEFAULT, FONTS, COVERS, TOPIC_REPORT,
+    normalize, fontOf, cssVars, apply, coverPlan, coverText, previewHTML, readImage, luminance,
+  };
+  root.Brand = Brand;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Brand;
+})(typeof window !== 'undefined' ? window : globalThis);
