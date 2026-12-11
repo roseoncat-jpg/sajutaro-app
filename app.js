@@ -33,6 +33,7 @@
     keys: 'sjt.keys',
     history: 'sjt.history',
     promoPrompts: 'sjt.promoprompts',
+    landing: 'sjt.landing',
   };
   const store = {
     // 파일 뷰어·사생활 보호 모드에서는 localStorage 자체가 막혀 있을 수 있다.
@@ -212,9 +213,9 @@
     return { tier: hit.t || 'all', hash: h.slice(0, 10) };
   }
 
-  /* 등급별로 열리는 화면 — all 만 분석지·브랜드 설정까지 열린다 */
+  /* 등급별로 열리는 화면 — all 만 분석지·브랜드 설정·홍보 글·랜딩페이지까지 열린다 */
   const TIER_FEATURES = {
-    all: ['saju', 'tarot', 'mixed', 'report', 'brand', 'promo'],
+    all: ['saju', 'tarot', 'mixed', 'report', 'brand', 'promo', 'landing'],
     saju: ['saju'],
     tarot: ['tarot'],
   };
@@ -244,6 +245,7 @@
     if (mode === 'brand') syncBrandForm();
     if (mode === 'report') initReportView();
     if (mode === 'promo') initPromoView();
+    if (mode === 'landing') initLandingView();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -1849,6 +1851,228 @@
     copyText(text, '홍보 글 전체를 복사했어요.');
   }
 
+  /* ────────────────────────── 랜딩페이지 (고객 접수용 1장) ────────────────────────── */
+  const landingState = { spec: null, device: 'phone', saveTimer: null, paintTimer: null, quotaWarned: false };
+
+  function landingBrand() { return window.Brand.normalize(state.settings.brand); }
+
+  function landingSpec() {
+    if (!landingState.spec) {
+      const stored = store.get(K.landing, null);
+      landingState.spec = window.Landing.normalize(stored || {}, landingBrand());
+    }
+    return landingState.spec;
+  }
+
+  function saveLandingSpec() {
+    if (!store.set(K.landing, landingState.spec) && !landingState.quotaWarned) {
+      landingState.quotaWarned = true;
+      toast('저장 공간이 부족해요. 대표 사진을 지우거나 후기·상품 글을 짧게 줄여 주세요.', 5200);
+    }
+  }
+
+  /** 입력이 끝나기를 조금 기다렸다가 저장·미리보기 (글자마다 다시 그리지 않는다) */
+  function onLandingChange() {
+    clearTimeout(landingState.saveTimer);
+    landingState.saveTimer = setTimeout(saveLandingSpec, 500);
+    clearTimeout(landingState.paintTimer);
+    landingState.paintTimer = setTimeout(paintLandingPreview, 160);
+  }
+
+  function initLandingView() {
+    if (!$('#landingHeadline')) return;
+    landingSpec();
+    syncLandingForm();
+    paintLandingPreview();
+  }
+
+  function syncLandingForm() {
+    const s = landingSpec();
+    $('#landingHeadline').value = s.headline;
+    $('#landingSub').value = s.sub;
+    $('#landingAccount').value = s.account;
+    $('#landingLink').value = s.link;
+    $('#landingShowStrengths').checked = s.showStrengths;
+    $('#landingShowReviews').checked = s.showReviews;
+    $('#landingStrengthsWrap').hidden = !s.showStrengths;
+    $('#landingReviewsWrap').hidden = !s.showReviews;
+    renderLandingHeroes();
+    renderLandingProducts();
+    renderLandingStrengths();
+    renderLandingReviews();
+    syncLandingContact();
+  }
+
+  function renderLandingHeroes() {
+    const s = landingSpec();
+    const box = $('#landingHeroes');
+    if (!box) return;
+    const items = window.Landing.HEROES.map((h) => `<div class="lp-hero" role="button" tabindex="0" data-hero="${esc(h.id)}"
+        aria-pressed="${!s.heroImg && s.heroId === h.id}" title="${esc(h.name)}">
+        <span class="lh-bg" style="background-image:${h.bg}"></span><span class="lh-name">${esc(h.name)}</span>
+      </div>`);
+    if (s.heroImg) {
+      items.push(`<div class="lp-hero" role="button" tabindex="0" data-hero="mine" aria-pressed="true" title="내 사진">
+        <span class="lh-bg" style="background-image:url('${s.heroImg}')"></span><span class="lh-name">내 사진</span>
+        <button type="button" class="lh-del" data-hero-del="1" title="내 사진 지우기" aria-label="내 사진 지우기">✕</button>
+      </div>`);
+    }
+    box.innerHTML = items.join('');
+    const msg = $('#landingHeroMsg');
+    if (msg) {
+      msg.textContent = s.heroImg
+        ? '내 사진을 대표 이미지로 쓰고 있어요. 내보내는 파일 안에도 함께 들어갑니다. (이 기기에만 저장)'
+        : '올린 사진은 이 기기에만 저장되고, 내보내는 파일 안에도 함께 들어갑니다.';
+    }
+  }
+
+  function renderLandingProducts() {
+    const s = landingSpec();
+    const box = $('#landingProducts');
+    if (!box) return;
+    box.innerHTML = s.products.map((p, i) => `<div class="lp-prod" data-i="${i}">
+        <div class="lp-prod-head"><b>상품 ${i + 1}</b><span class="lp-price-preview">${esc(window.Landing.fmtPrice(p.price))}</span></div>
+        <input class="lp-pname" data-k="name" type="text" maxlength="30" value="${esc(p.name)}" placeholder="상품 이름" aria-label="상품 ${i + 1} 이름" />
+        <textarea class="lp-pdesc" data-k="desc" rows="2" maxlength="90" placeholder="설명" aria-label="상품 ${i + 1} 설명">${esc(p.desc)}</textarea>
+        <input class="lp-pprice" data-k="price" type="text" inputmode="numeric" value="${p.price ? p.price : ''}" placeholder="가격 (숫자만, 예: 39000)" aria-label="상품 ${i + 1} 가격" />
+      </div>`).join('');
+    const add = $('#landingAddProduct');
+    const del = $('#landingDelProduct');
+    if (add) add.disabled = s.products.length >= window.Landing.MAX_PRODUCTS;
+    if (del) del.disabled = s.products.length <= window.Landing.MIN_PRODUCTS;
+    const msg = $('#landingProductMsg');
+    if (msg) {
+      msg.textContent = s.products.length >= window.Landing.MAX_PRODUCTS
+        ? '상품 3개까지 넣을 수 있어요. 지금은 가득 찼어요.'
+        : '상품은 2~3개까지 넣을 수 있어요.';
+    }
+  }
+
+  function renderLandingStrengths() {
+    const s = landingSpec();
+    const box = $('#landingStrengths');
+    if (!box) return;
+    box.innerHTML = s.strengths.map((x, i) => `<div class="lp-line" data-i="${i}">
+        <input class="lp-st" data-k="title" type="text" maxlength="20" value="${esc(x.title)}" placeholder="강점 ${i + 1} 제목" aria-label="강점 ${i + 1} 제목" />
+        <input class="lp-sd" data-k="desc" type="text" maxlength="70" value="${esc(x.desc)}" placeholder="한 줄 설명" aria-label="강점 ${i + 1} 설명" />
+      </div>`).join('');
+  }
+
+  function renderLandingReviews() {
+    const s = landingSpec();
+    const box = $('#landingReviews');
+    if (!box) return;
+    box.innerHTML = s.reviews.map((x, i) => `<div class="lp-line lp-rev" data-i="${i}">
+        <input class="lp-rw" data-k="who" type="text" maxlength="26" value="${esc(x.who)}" placeholder="예) 30대 여성 · 재물운 상담" aria-label="후기 ${i + 1} 쓴 사람" />
+        <textarea class="lp-rt" data-k="text" rows="2" maxlength="160" placeholder="실제로 받은 후기를 적어 주세요" aria-label="후기 ${i + 1} 내용">${esc(x.text)}</textarea>
+      </div>`).join('');
+  }
+
+  function syncLandingContact() {
+    const s = landingSpec();
+    const c = window.Landing.contactOf(s.contact);
+    $$('#landingContact .seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.contact === s.contact)));
+    const label = $('#landingLinkLabel');
+    const input = $('#landingLink');
+    const hint = $('#landingLinkHint');
+    if (label) label.textContent = c.name + ' 주소';
+    if (input) input.placeholder = c.placeholder;
+    if (hint) hint.textContent = c.hint + ' 버튼 글자는 「' + c.cta + '」로 나갑니다.';
+  }
+
+  function setLandingContact(id) {
+    landingSpec().contact = window.Landing.contactOf(id).id;
+    syncLandingContact();
+    onLandingChange();
+  }
+
+  function setLandingHero(id) {
+    const s = landingSpec();
+    if (id === 'mine') { if (!s.heroImg) return; }
+    else { s.heroId = window.Landing.heroOf(id).id; s.heroImg = ''; }
+    renderLandingHeroes();
+    onLandingChange();
+  }
+
+  function clearLandingHero() {
+    const s = landingSpec();
+    if (!s.heroImg) { toast('이미 기본 이미지를 쓰고 있어요.'); return; }
+    s.heroImg = '';
+    renderLandingHeroes();
+    onLandingChange();
+    toast('내 사진을 뺐어요. 기본 이미지로 돌아갑니다.');
+  }
+
+  async function addLandingHero(file) {
+    const msg = $('#landingHeroMsg');
+    try {
+      const data = await window.Landing.readImage(file);
+      const s = landingSpec();
+      const prev = s.heroImg;
+      s.heroImg = data;
+      if (!store.set(K.landing, s)) {
+        s.heroImg = prev;
+        throw new Error('저장 공간이 부족해요. 다른 사진으로 하거나 후기·상품 글을 줄여 보세요.');
+      }
+      renderLandingHeroes();
+      paintLandingPreview();
+      toast('대표 사진을 넣었어요.');
+    } catch (e) {
+      if (msg) msg.textContent = '⚠️ ' + (e.message || '사진을 넣지 못했어요.');
+      toast(e.message || '사진을 넣지 못했어요.');
+    }
+  }
+
+  function landingHTMLNow() {
+    return window.Landing.buildHTML(landingSpec(), landingBrand());
+  }
+
+  /** 미리보기 — 내보낼 파일과 같은 HTML 을 그대로 iframe 에 넣는다 */
+  function paintLandingPreview() {
+    const f = $('#landingFrame');
+    if (!f) return;
+    const html = landingHTMLNow();
+    let y = 0;
+    try { y = f.contentWindow.scrollY || 0; } catch (e) { /* 아직 문서가 없을 때 */ }
+    f.srcdoc = html;
+    if (y) {
+      f.addEventListener('load', () => { try { f.contentWindow.scrollTo(0, y); } catch (e) {} }, { once: true });
+    }
+    const sum = window.Landing.summary(landingSpec(), landingBrand());
+    const note = $('#landingPreviewNote');
+    if (note) {
+      note.textContent = sum.hasLink
+        ? `신청 버튼을 누르면 ${sum.contact} 으로 갑니다. (${sum.cta}) · ${sum.hero} · 상품 ${sum.products}개`
+        : `아직 신청 링크가 없어요. 아래 주소 칸에 ${sum.contact} 주소를 넣어야 버튼이 일합니다.`;
+    }
+  }
+
+  function exportLanding() {
+    const s = landingSpec();
+    if (!window.Landing.normLink(s.link)) {
+      toast('신청 링크를 먼저 넣어 주세요. 링크가 없으면 페이지의 신청 버튼이 아무 데도 가지 않아요.', 5200);
+      $('#landingLink').focus();
+      return;
+    }
+    const html = window.Landing.buildHTML(s, landingBrand());
+    download(new Blob([html], { type: 'text/html;charset=utf-8' }), 'landing.html');
+    const msg = $('#landingSaveMsg');
+    if (msg) msg.textContent = `landing.html 을 내려받았어요 (${Math.max(1, Math.round(html.length / 1024))}KB). 위 1단계 안내대로 넷리파이에 올리면 주소가 생깁니다.`;
+    toast('landing.html 을 내려받았어요. 안내 박스의 1단계를 따라 해 보세요.', 5200);
+  }
+
+  function openLandingWindow() {
+    const url = URL.createObjectURL(new Blob([landingHTMLNow()], { type: 'text/html;charset=utf-8' }));
+    const w = window.open(url, '_blank');
+    if (!w) {
+      URL.revokeObjectURL(url);
+      toast('새 창이 막혔어요. 브라우저의 팝업 차단을 풀고 다시 눌러 주세요.');
+      return;
+    }
+    toast('새 창에서 랜딩페이지를 열었어요.');
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  }
+
   /* ────────────────────────── 타로 배열 고르기 (4종 확장) ────────────────────────── */
   const SPREAD_ORDER = ['one', 'three', 'celtic', 'choice', 'love', 'path'];
 
@@ -2144,6 +2368,119 @@
         const item = promoState.list[Number(b.dataset.copy)];
         if (!item || !item.text) { toast('복사할 글이 없어요.'); return; }
         copyText(item.text, '이 안을 복사했어요.');
+      });
+    }
+
+    // ── 랜딩페이지 ──
+    if ($('#landingHeadline')) {
+      $('#landingHeadline').addEventListener('input', () => { landingSpec().headline = $('#landingHeadline').value; onLandingChange(); });
+      $('#landingSub').addEventListener('input', () => { landingSpec().sub = $('#landingSub').value; onLandingChange(); });
+      $('#landingLink').addEventListener('input', () => { landingSpec().link = $('#landingLink').value.trim(); onLandingChange(); });
+      $('#landingAccount').addEventListener('input', () => { landingSpec().account = $('#landingAccount').value; onLandingChange(); });
+
+      $('#landingProducts').addEventListener('input', (e) => {
+        const row = e.target.closest('.lp-prod');
+        if (!row) return;
+        const i = Number(row.dataset.i);
+        const k = e.target.dataset.k;
+        const s = landingSpec();
+        if (!s.products[i] || !k) return;
+        if (k === 'price') {
+          s.products[i].price = window.Landing.priceOf(e.target.value);
+          const pv = row.querySelector('.lp-price-preview');
+          if (pv) pv.textContent = window.Landing.fmtPrice(s.products[i].price);
+        } else {
+          s.products[i][k] = e.target.value;
+        }
+        onLandingChange();
+      });
+      $('#landingAddProduct').addEventListener('click', () => {
+        const s = landingSpec();
+        if (s.products.length >= window.Landing.MAX_PRODUCTS) { toast('상품은 3개까지 넣을 수 있어요.'); return; }
+        s.products.push({ name: '추가 상담', desc: '', price: 0 });
+        renderLandingProducts();
+        onLandingChange();
+      });
+      $('#landingDelProduct').addEventListener('click', () => {
+        const s = landingSpec();
+        if (s.products.length <= window.Landing.MIN_PRODUCTS) { toast('상품은 2개 이상 있어야 해요.'); return; }
+        s.products.pop();
+        renderLandingProducts();
+        onLandingChange();
+      });
+
+      $('#landingShowStrengths').addEventListener('change', (e) => {
+        landingSpec().showStrengths = e.target.checked;
+        $('#landingStrengthsWrap').hidden = !e.target.checked;
+        onLandingChange();
+      });
+      $('#landingShowReviews').addEventListener('change', (e) => {
+        landingSpec().showReviews = e.target.checked;
+        $('#landingReviewsWrap').hidden = !e.target.checked;
+        onLandingChange();
+      });
+
+      $('#landingStrengths').addEventListener('input', (e) => {
+        const row = e.target.closest('.lp-line');
+        if (!row) return;
+        const i = Number(row.dataset.i);
+        const k = e.target.dataset.k;
+        const s = landingSpec();
+        if (!s.strengths[i] || !k) return;
+        s.strengths[i][k] = e.target.value;
+        onLandingChange();
+      });
+      $('#landingReviews').addEventListener('input', (e) => {
+        const row = e.target.closest('.lp-line');
+        if (!row) return;
+        const i = Number(row.dataset.i);
+        const k = e.target.dataset.k;
+        const s = landingSpec();
+        if (!s.reviews[i] || !k) return;
+        s.reviews[i][k] = e.target.value;
+        onLandingChange();
+      });
+
+      $('#landingContact').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-contact]');
+        if (b) setLandingContact(b.dataset.contact);
+      });
+
+      $('#landingHeroes').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-hero-del]');
+        if (del) { e.stopPropagation(); clearLandingHero(); return; }
+        const item = e.target.closest('[data-hero]');
+        if (item) setLandingHero(item.dataset.hero);
+      });
+      $('#landingHeroes').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const item = e.target.closest('[data-hero]');
+        if (!item) return;
+        e.preventDefault();
+        setLandingHero(item.dataset.hero);
+      });
+      $('#landingHeroPick').addEventListener('click', () => $('#landingHeroFile').click());
+      $('#landingHeroFile').addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) addLandingHero(f);
+        e.target.value = '';
+      });
+      $('#landingHeroClear').addEventListener('click', clearLandingHero);
+
+      $('#landingDevice').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-device]');
+        if (!b) return;
+        landingState.device = b.dataset.device === 'desk' ? 'desk' : 'phone';
+        $$('#landingDevice .seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.device === landingState.device)));
+        const wrap = $('#landingFrameWrap');
+        if (wrap) wrap.className = 'lp-frame-wrap ' + landingState.device;
+      });
+
+      $('#landingExport').addEventListener('click', exportLanding);
+      $('#landingOpen').addEventListener('click', openLandingWindow);
+      $('#landingJump').addEventListener('click', () => {
+        const p = $('#landingPreviewPanel');
+        if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
 
@@ -2459,13 +2796,14 @@
   function init() {
     // ?mode=tarot 처럼 바로 열 수 있게 (홈 화면 바로가기)
     const want = new URLSearchParams(location.search).get('mode');
-    if (want && ['saju', 'tarot', 'mixed', 'history'].includes(want)) state.mode = want;
+    if (want && ['saju', 'tarot', 'mixed', 'history', 'landing'].includes(want)) state.mode = want;
     initPeople($('#sajuPeople'), 1);
     initPeople($('#mixedPeople'), 1);
     initReportView();
     renderSpreadPicker();
     syncBrandForm();
     initPromoView();
+    initLandingView();
     setPromoCount(3);
     $('#sajuAddWrap').hidden = true;
     $('#mixedAddWrap').hidden = true;
