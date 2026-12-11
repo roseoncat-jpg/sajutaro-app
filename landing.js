@@ -47,6 +47,7 @@
       hint: '카카오톡 오픈채팅방 주소를 넣어 주세요.',
       placeholder: 'https://open.kakao.com/o/abcd1234',
       step: '오픈채팅방에 들어와 인사 한 줄을 남깁니다.',
+      stepNote: '어떤 상담을 원하시는지 한 줄 적어 주시면 바로 안내드립니다.',
     },
     {
       id: 'form', name: '네이버 폼 · 구글 폼', short: '신청서',
@@ -55,6 +56,7 @@
       hint: '네이버 폼이나 구글 폼 주소를 넣어 주세요.',
       placeholder: 'https://forms.gle/abcd1234',
       step: '신청서에 이름·생년월일·궁금한 점을 적습니다.',
+      stepNote: '입금자명과 연락처를 함께 적어 주세요.',
     },
     {
       id: 'pay', name: '크몽 · 네이버 엑스퍼트 · 페이앱', short: '결제',
@@ -63,6 +65,7 @@
       hint: '크몽·네이버 엑스퍼트·페이앱 상품 주소를 넣어 주세요.',
       placeholder: 'https://kmong.com/gig/123456',
       step: '상품을 고르고 결제합니다.',
+      stepNote: '결제가 끝나면 주문서에 적힌 연락처로 안내드립니다.',
     },
   ];
 
@@ -339,7 +342,7 @@
     sections.push('<section class="sec alt"><div class="wrap">'
       + '<h2>신청은 이렇게</h2>'
       + '<ol class="steps">'
-      + '<li><b>' + esc(c.step) + '</b><p>' + esc(c.note) + '</p></li>'
+      + '<li><b>' + esc(c.step) + '</b><p>' + esc(c.stepNote || c.note) + '</p></li>'
       + '<li><b>이름과 생년월일을 알려 주시면 확인합니다.</b><p>입금이나 결제가 확인되면 순서를 안내드립니다.</p></li>'
       + '<li><b>분석지를 받습니다.</b><p>PDF로 정리해 카카오톡이나 메일로 보내 드립니다.</p></li>'
       + '</ol>'
@@ -348,7 +351,7 @@
 
     sections.push('<section class="sec end"><div class="wrap">'
       + '<h2>궁금한 건 편하게 물어보세요</h2>'
-      + '<p>' + esc(b.counselor) + '가 직접 봅니다. 한 번에 몰아서 하지 않고, 물어보실 때마다 차근차근 답해 드립니다.</p>'
+      + '<p>상담은 ' + esc(b.counselor) + ' 님이 직접 봅니다. 한 번에 몰아서 하지 않고, 물어보실 때마다 차근차근 답해 드립니다.</p>'
       + '<a class="btn-cta" href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(c.cta) + '</a>'
       + '</div></section>');
 
