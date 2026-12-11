@@ -298,6 +298,8 @@
     const btnInk = luminance(accent) > 0.62 ? '#241d24' : '#ffffff';
     const o = opts || {};
     const title = (b.name + ' · ' + s.headline).slice(0, 70);
+    // '상담사'는 닉네임을 정하지 않은 기본값 — 이름 뒤 조사가 어색해지지 않게 나눈다
+    const who = b.counselor === '상담사' ? '상담사가' : esc(b.counselor) + ' 님이';
 
     const productHTML = s.products.map((p) => [
       '<li class="pcard">',
@@ -351,7 +353,7 @@
 
     sections.push('<section class="sec end"><div class="wrap">'
       + '<h2>궁금한 건 편하게 물어보세요</h2>'
-      + '<p>상담은 ' + esc(b.counselor) + ' 님이 직접 봅니다. 한 번에 몰아서 하지 않고, 물어보실 때마다 차근차근 답해 드립니다.</p>'
+      + '<p>' + who + ' 직접 봅니다. 한 번에 몰아서 하지 않고, 물어보실 때마다 차근차근 답해 드립니다.</p>'
       + '<a class="btn-cta" href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(c.cta) + '</a>'
       + '</div></section>');
 
