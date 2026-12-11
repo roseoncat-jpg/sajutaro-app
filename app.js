@@ -1706,7 +1706,7 @@
 
 
   /* ────────────────────────── 홍보 글 (스레드·인스타·블로그) ────────────────────────── */
-  const promoState = { count: 3, list: [], busy: false };
+  const promoState = { count: 3, tone: 'banmal', list: [], busy: false };
 
   function initPromoView() {
     if (!$('#promoExamples')) return;
@@ -1716,10 +1716,19 @@
     syncPromoChannel();
   }
 
+  /* 채널을 바꾸면 그 채널에 어울리는 말투로 맞춰 둔다 (사용자가 다시 바꿀 수 있다) */
   function syncPromoChannel() {
     const ch = window.Promo.channelOf($('#promoChannel').value);
     const hint = $('#promoChannelHint');
     if (hint) hint.textContent = ch.guide;
+    const toneHint = $('#promoToneHint');
+    if (toneHint) toneHint.textContent = ch.toneHint || '';
+    setPromoTone(window.Promo.defaultTone(ch.id));
+  }
+
+  function setPromoTone(tone) {
+    promoState.tone = window.Promo.resolveTone(tone, $('#promoChannel').value);
+    $$('#promoTone .seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tone === promoState.tone)));
   }
 
   function setPromoCount(n) {
@@ -1799,30 +1808,32 @@
     const link = ($('#promoLink').value || '').trim();
     const brand = window.Brand.normalize(state.settings.brand);
     const ch = window.Promo.channelOf(channelId);
+    const tone = window.Promo.resolveTone(promoState.tone, channelId);
+    const toneLabel = window.Promo.toneName(tone);
 
     if (!hasKey()) {
-      const items = window.Promo.demo({ brand, prompt, channelId, count, link });
-      renderPromoCards(items, `데모 문구예요. 설정에서 AI 키를 넣으면 내 프롬프트에 맞춰 새로 씁니다. (${ch.name})`);
+      const items = window.Promo.demo({ brand, prompt, channelId, count, link, tone });
+      renderPromoCards(items, `데모 문구예요(${toneLabel}). 설정에서 AI 키를 넣으면 내 프롬프트에 맞춰 새로 씁니다. (${ch.name} · ${toneLabel})`);
       return;
     }
 
     promoState.busy = true;
     $('#promoGo').disabled = true;
     const items = window.Promo.ANGLES.slice(0, count).map((a) => ({ title: `${a.name} · ${a.style}`, text: '' }));
-    renderPromoCards(items, `${ch.name} · ${items.length}안을 쓰고 있어요…`);
+    renderPromoCards(items, `${ch.name} · ${toneLabel} · ${items.length}안을 쓰고 있어요…`);
     let okCount = 0;
     try {
       for (let i = 0; i < items.length; i++) {
         const angle = window.Promo.ANGLES[i].id;
         const card = $(`#promoResults .promo-card[data-i="${i}"] .pc-text`);
         if (card) card.textContent = '쓰고 있어요…';
-        $('#promoNote').textContent = `${ch.name} · ${i + 1}/${items.length}안 쓰는 중…`;
+        $('#promoNote').textContent = `${ch.name} · ${toneLabel} · ${i + 1}/${items.length}안 쓰는 중…`;
         const ctl = new AbortController();
         state.stream = ctl;
         try {
           const text = await streamAnswer({
-            system: window.Promo.system(brand, channelId),
-            user: window.Promo.user({ prompt, channelId, angle, link, brand }),
+            system: window.Promo.system(brand, channelId, tone),
+            user: window.Promo.user({ prompt, channelId, angle, link, brand, tone }),
             maxTokens: 900, signal: ctl.signal,
             onDelta: (piece, all) => { if (card) card.textContent = all; },
           });
@@ -1837,7 +1848,7 @@
         }
         promoState.list = items;
       }
-      $('#promoNote').textContent = `${ch.name} · ${okCount}/${items.length}안을 썼어요. 마음에 드는 안을 복사해 쓰세요.`;
+      $('#promoNote').textContent = `${ch.name} · ${toneLabel} · ${okCount}/${items.length}안을 썼어요. 마음에 드는 안을 복사해 쓰세요.`;
       toast('홍보 글을 만들었어요.');
     } finally {
       promoState.busy = false;
@@ -2348,6 +2359,7 @@
         if (p) { $('#promoPrompt').value = p.text; $('#promoPrompt').focus(); }
       });
       $$('#promoCount .seg-btn').forEach((b) => b.addEventListener('click', () => setPromoCount(b.dataset.count)));
+      $$('#promoTone .seg-btn').forEach((b) => b.addEventListener('click', () => setPromoTone(b.dataset.tone)));
       $('#promoChannel').addEventListener('change', syncPromoChannel);
       $('#promoSavePrompt').addEventListener('click', savePromoPrompt);
       $('#promoPresetLoad').addEventListener('click', loadPromoPrompt);

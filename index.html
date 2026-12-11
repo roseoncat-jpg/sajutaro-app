@@ -462,7 +462,7 @@
     <section class="view promo-view" id="view-promo" role="tabpanel" aria-labelledby="tab-promo" hidden>
       <div class="panel form-panel">
         <h2 class="panel-title">📣 홍보 글</h2>
-        <p class="panel-foot tight">스레드·인스타·블로그에 올릴 글을 <b>1~5안</b>으로 만들어 드려요.</p>
+        <p class="panel-foot tight">스레드·인스타·블로그에 올릴 글을 <b>1~5안</b>으로 만들어 드려요.<br /><b>말투</b>는 <b>반말체·존댓말</b>에서 고릅니다. 스레드는 반말체가 기본이에요.</p>
         <div class="field">
           <label for="promoPrompt">어떤 글인가요?</label>
           <textarea id="promoPrompt" rows="4" placeholder="예) 오늘의 무토 일간 하루를 후킹을 넣어서 써 줘"></textarea>
@@ -487,6 +487,14 @@
             <option value="blog">블로그 · 지식iN</option>
           </select>
           <p class="hint" id="promoChannelHint"></p>
+        </div>
+        <div class="field">
+          <label>말투</label>
+          <div class="seg" id="promoTone" role="radiogroup" aria-label="말투">
+            <button type="button" class="seg-btn" data-tone="banmal" aria-pressed="false">반말체</button>
+            <button type="button" class="seg-btn" data-tone="jondaetmal" aria-pressed="false">존댓말</button>
+          </div>
+          <p class="hint" id="promoToneHint"></p>
         </div>
         <div class="field">
           <label for="promoLink">링크 <span class="opt">(선택)</span></label>
