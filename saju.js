@@ -904,7 +904,7 @@
   function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
 
   /**
-   * @param {string} text 손님이 친 글자
+   * @param {string} text 내담자가 친 글자
    * @param {{calendar?: 'solar'|'lunar'}} opt 음력이면 그 달의 날수 대신 1~30으로만 본다
    * @returns {{ok: true, year: number, month: number, day: number, normalized: string, calendar: string}
    *          | {ok: false, error: string}}

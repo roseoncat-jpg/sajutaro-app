@@ -269,15 +269,20 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
 
 /* 추가 질문 */
 .followup { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }
-.followup > label { display: block; font-size: .86em; font-weight: 700; color: var(--text-dim); margin-bottom: 6px; }
-.followup-row { display: flex; gap: 8px; align-items: flex-end; }
+.followup-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.followup-head > label { display: block; font-size: .86em; font-weight: 700; color: var(--text-dim); }
+.followup-hint { font-size: .78em; color: var(--text-soft); }
+.followup-row { display: flex; gap: 8px; align-items: flex-end; margin-top: 12px; }
 .followup-row textarea { flex: 1; }
-.followup-log { margin-top: 12px; display: grid; gap: 12px; }
-.fu-item { background: #1b1422; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.followup-log { display: grid; gap: 12px; }
+.followup-log:empty { display: none; }
+.fu-item { background: #1b1422; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; scroll-margin: 84px 0 24px; }
+.fu-item.fresh { border-color: rgba(232, 192, 125, .55); }
 .fu-q { font-weight: 700; color: var(--rose); font-size: .92em; margin-bottom: 4px; }
 .fu-a { font-size: .96em; }
 .fu-a p { margin: 0 0 .6em; }
 .fu-a p:last-child { margin-bottom: 0; }
+.followup-row { scroll-margin: 84px 0 24px; }
 
 /* 모바일에서 풀이 글을 길게 눌러 드래그·선택·복사할 수 있게 (인앱 웹뷰 포함) */
 .answer, .answer-body, .answer p, .answer li, .answer h2, .answer h3,

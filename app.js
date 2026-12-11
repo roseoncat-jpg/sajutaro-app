@@ -670,13 +670,14 @@
     // 화면 먼저
     $('#sajuEmpty').hidden = true;
     $('#sajuBody').hidden = false;
-    $('#sajuTitle').textContent = `${people.map((p) => p.name || '손님').join(' · ')} 사주 풀이`;
+    $('#sajuTitle').textContent = `${people.map((p) => p.name || '내담자').join(' · ')} 사주 풀이`;
     $('#sajuChartBox').innerHTML = people.map(chartHTML).join('<hr class="soft" />');
     $('#sajuPairBox').hidden = !pairs.length;
     $('#sajuPairBox').innerHTML = pairHTML(pairs);
     $('#sajuAnswer').innerHTML = '<p class="note">풀이를 준비하고 있어요…</p>';
     $('#sajuFollowForm').hidden = true;
     $('#sajuFollowLog').innerHTML = '';
+    updateFollowHint('saju', null);
     showResult('saju');
     if (window.innerWidth < 981) $('#view-saju').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -751,8 +752,9 @@
   }
 
   function showFollowup(mode) {
-    const form = $('#sajuFollowForm');
-    if (mode === 'saju') form.hidden = false;
+    const form = followEl(mode, 'FollowForm');
+    if (form) form.hidden = false;
+    updateFollowHint(mode, mode === 'saju' ? state.saju : mode === 'tarot' ? state.tarot : state.mixed);
   }
 
   /* ────────────────────────── 타로 ────────────────────────── */
@@ -792,6 +794,7 @@
       $('#tarotAnswer').innerHTML = '';
       $('#tarotFollowForm').hidden = true;
       $('#tarotFollowLog').innerHTML = '';
+      updateFollowHint('tarot', null);
       renderCardStage(st, $('#tarotStage'));
       showResult('tarot');
     } else {
@@ -803,6 +806,7 @@
       $('#mixedChartBox').innerHTML = people.map(chartHTML).join('<hr class="soft" />');
       $('#mixedFollowForm').hidden = true;
       $('#mixedFollowLog').innerHTML = '';
+      updateFollowHint('mixed', null);
       renderCardStage(st, $('#mixedStage'));
       showResult('mixed');
     }
@@ -919,8 +923,7 @@
       });
       st.answer = live;
       ans.innerHTML = renderMD(live);
-      const form = isTarot ? $('#tarotFollowForm') : $('#mixedFollowForm');
-      form.hidden = false;
+      showFollowup(st.mode);
     } catch (e) {
       if (e.name === 'AbortError') {
         st.answer = live;
@@ -948,21 +951,55 @@
     return { ...st.spread, positions: pos };
   }
 
-  /* ────────────────────────── 추가 질문 ────────────────────────── */
+  /* ────────────────────────── 추가 질문 ──────────────────────────
+     몇 번이든 이어서 물을 수 있다. 1회 제한을 두지 않는다.
+     ① 답은 지금까지의 문답 '아래'에 쌓이고, 입력창은 늘 그 아래에 있다
+     ② 첫 답이 나온 뒤에도 입력창·보내기 버튼은 그대로 살아 있다
+     ③ 긴 답이 화면 밖으로 자라면, 내담자가 아래를 보고 있을 때만 따라 내려간다 */
+  function followEl(mode, what) {
+    const id = mode === 'saju' ? 'saju' : mode === 'tarot' ? 'tarot' : 'mixed';
+    return $('#' + id + what);
+  }
+  function updateFollowHint(mode, st) {
+    const hint = followEl(mode, 'FollowHint');
+    if (!hint) return;
+    const n = ((st && st.followups) || []).filter((f) => f && f.q).length;
+    hint.textContent = n
+      ? `지금까지 ${n}개 물었어요 · 몇 번이든 이어서 물어보실 수 있어요`
+      : '몇 번이든 이어서 물어보실 수 있어요';
+  }
+  function setFollowBusy(mode, busy) {
+    const btn = followEl(mode, 'FollowSend');
+    if (!btn) return;
+    btn.disabled = !!busy;
+    btn.textContent = busy ? '쓰는 중…' : '보내기';
+    btn.setAttribute('aria-busy', busy ? 'true' : 'false');
+  }
+  function nearBottom() {
+    return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 200;
+  }
+  function scrollToEnd() {
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'auto' });
+  }
+
   async function askFollowup(mode, question) {
     const st = mode === 'saju' ? state.saju : mode === 'tarot' ? state.tarot : state.mixed;
     if (!st || !st.answer) { toast('먼저 풀이를 받아 주세요.'); return; }
     if (!hasKey()) { toast('추가 질문은 API 키를 넣어야 쓸 수 있어요.'); openSettings(); return; }
 
-    const log = $(mode === 'saju' ? '#sajuFollowLog' : mode === 'tarot' ? '#tarotFollowLog' : '#mixedFollowLog');
-    const item = el('div', 'fu-item');
+    const form = followEl(mode, 'FollowForm');
+    if (form) form.hidden = false;
+    const log = followEl(mode, 'FollowLog');
+    const stick = nearBottom();
+    const item = el('div', 'fu-item fresh');
     item.innerHTML = `<div class="fu-q">Q. ${esc(question)}</div><div class="fu-a"><p class="note">답을 쓰고 있어요…</p></div>`;
     log.appendChild(item);
-    item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (stick) scrollToEnd(); else item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
     const brief = mode === 'saju' ? st.brief : st.userPrompt || st.brief;
     const ctl = new AbortController();
     state.stream = ctl;
+    setFollowBusy(mode, true);
     try {
       const system = window.Prompts.followupSystem(mode === 'tarot' ? 'tarot' : 'saju', askMode());
       const user = window.Prompts.followupUser({
@@ -970,16 +1007,24 @@
       });
       const answer = await streamAnswer({
         system, user, maxTokens: 1400, signal: ctl.signal,
-        onDelta: (p, all) => { $('.fu-a', item).innerHTML = renderMD(all) + '<span class="caret"></span>'; },
+        onDelta: (p, all) => {
+          $('.fu-a', item).innerHTML = renderMD(all) + '<span class="caret"></span>';
+          if (stick && nearBottom()) scrollToEnd();
+        },
       });
       st.followups.push({ q: question, a: answer });
       $('.fu-a', item).innerHTML = renderMD(answer);
+      item.classList.remove('fresh');
       await saveRecord(mode);
+      if (stick) scrollToEnd();
     } catch (e) {
-      if (e.name === 'AbortError') { $('.fu-a', item).innerHTML = '<p class="note">멈췄어요.</p>'; }
+      if (e.name === 'AbortError') { $('.fu-a', item).innerHTML = '<p class="note">멈췄어요. 다시 보내 주세요.</p>'; }
       else $('.fu-a', item).innerHTML = `<p class="err">⚠️ ${esc(e.message)}</p>`;
     } finally {
       state.stream = null;
+      // 어떤 경우에도 보내기 버튼은 다시 살아 있어야 한다 (다음 질문을 이어서 묻는다)
+      setFollowBusy(mode, false);
+      updateFollowHint(mode, st);
     }
   }
 
@@ -998,7 +1043,7 @@
       if (story) return `${spread} · ${story.slice(0, 26)}${story.length > 26 ? '…' : ''}`;
       return `${spread} · 카드 ${(rec.cards || []).length}장`;
     }
-    const names = (rec.people || []).map((p) => p.name || '손님').join(' · ');
+    const names = (rec.people || []).map((p) => p.name || '내담자').join(' · ');
     return `${names} — ${describeRecord(rec)}`;
   }
 
@@ -1075,7 +1120,7 @@
         state.saju = { kind: rec.kind, people: rec.people, analyses, brief: rec.brief, concern: rec.concern, answer: rec.answer, followups: rec.followups || [], pairs: null };
         $('#sajuEmpty').hidden = true;
         $('#sajuBody').hidden = false;
-        $('#sajuTitle').textContent = `${analyses.map((p) => p.name || '손님').join(' · ')} 사주 풀이`;
+        $('#sajuTitle').textContent = `${analyses.map((p) => p.name || '내담자').join(' · ')} 사주 풀이`;
         $('#sajuChartBox').innerHTML = analyses.map(chartHTML).join('<hr class="soft" />');
         $('#sajuPairBox').hidden = true;
         $('#sajuAnswer').innerHTML = renderMD(rec.answer);
@@ -1123,8 +1168,9 @@
   }
 
   function renderFollowLog(mode, list) {
-    const box = $(mode === 'saju' ? '#sajuFollowLog' : mode === 'tarot' ? '#tarotFollowLog' : '#mixedFollowLog');
-    box.innerHTML = list.map((f) => `<div class="fu-item"><div class="fu-q">Q. ${esc(f.q)}</div><div class="fu-a">${renderMD(f.a)}</div></div>`).join('');
+    const box = followEl(mode, 'FollowLog');
+    box.innerHTML = (list || []).map((f) => `<div class="fu-item"><div class="fu-q">Q. ${esc(f.q)}</div><div class="fu-a">${renderMD(f.a)}</div></div>`).join('');
+    updateFollowHint(mode, { followups: list });
   }
 
   function exportJSON() {
@@ -1146,7 +1192,7 @@
     lines.push(new Date(rec.at).toLocaleString('ko-KR'));
     if (rec.people && rec.people.length) {
       lines.push('');
-      lines.push('· 손님 정보');
+      lines.push('· 내담자 정보');
       rec.people.forEach((p) => lines.push(`  - ${p.name || '이름 없음'} (${p.gender}, ${p.calendar === 'lunar' ? '음력' : '양력'} ${p.year}.${p.month}.${p.day}${p.hourUnknown ? ' 시간 모름' : ` ${pad2(p.hour)}:${pad2(p.minute)}`})`));
     }
     if (rec.concern) { lines.push(''); lines.push('· 고민'); lines.push(rec.concern); }
@@ -1425,7 +1471,7 @@
       const S = window.Saju;
       if (t.classList.contains('p-date')) {
         // 숫자만 친 경우(또는 우리가 하이픈을 넣은 모양)에만 자동으로 다듬는다.
-        // 1985-4-5 처럼 손님이 직접 나눠 쓴 값은 건드리지 않고, 칸을 나갈 때 정리한다.
+        // 1985-4-5 처럼 내담자가 직접 나눠 쓴 값은 건드리지 않고, 칸을 나갈 때 정리한다.
         let shaped = t.value;
         if (looksAutoShapeable(t.value)) {
           const before = String(t.value).slice(0, t.selectionStart == null ? 0 : t.selectionStart).replace(/[^0-9]/g, '').length;
