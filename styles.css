@@ -522,6 +522,8 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 
 /* ───────────── 분석지 ───────────── */
 .report-view .result-panel { min-width: 0; }
+/* 분석지·브랜드·홍보는 입력 칸이 길어서 sticky 로 두면 아래 버튼에 닿기 어렵다 */
+#view-report .form-panel, #view-brand .form-panel, #view-promo .form-panel { position: static; }
 .rpt-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
 .rpt-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .rpt-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8em; color: var(--text-soft); margin: 0 0 14px; }
