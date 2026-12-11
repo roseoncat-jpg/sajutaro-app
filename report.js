@@ -188,6 +188,75 @@
     </div>`;
   }
 
+  /* ────────────────────────── 오행 비율 도넛 차트 ────────────────────────── */
+  /**
+   * 오행 비율을 SVG 도넛으로 그린다. (막대·상생상극 도표와 같은 오행 색을 쓴다)
+   * 비율은 반올림 오차가 없도록 최대잔여법으로 100%를 맞춘다.
+   */
+  function donutParts(a) {
+    const T_ = T();
+    const total = a.total || 1;
+    const raw = T_.ELEMENTS.map((e) => {
+      const n = a.counts[e] || 0;
+      return { e, n, exact: (n / total) * 100 };
+    });
+    const pct = raw.map((x) => Math.floor(x.exact));
+    let rest = 100 - pct.reduce((s, v) => s + v, 0);
+    const order = raw.map((x, i) => ({ i, frac: x.exact - Math.floor(x.exact) })).sort((p, q) => q.frac - p.frac || p.i - q.i);
+    for (let k = 0; k < rest && order.length; k++) pct[order[k % order.length].i]++;
+    return raw.map((x, i) => ({ e: x.e, n: x.n, pct: pct[i] }));
+  }
+
+  function svgDonut(a) {
+    const T_ = T();
+    const parts = donutParts(a);
+    const cx = 160, cy = 160, r = 108, sw = 46;
+    const C = 2 * Math.PI * r;
+    const gap = parts.filter((x) => x.n > 0).length > 1 ? 5 : 0;
+    let acc = 0;
+    const arcs = parts.map((x) => {
+      const len = (x.pct / 100) * C;
+      const start = acc;
+      acc += len;
+      if (!x.n) return '';
+      const dash = Math.max(len - gap, 1);
+      return `<circle class="rpt-donut-seg rpt-donut-${x.e}" cx="${cx}" cy="${cy}" r="${r}"
+        stroke-width="${sw}" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}"
+        stroke-dashoffset="${(-start).toFixed(2)}" />`;
+    }).join('');
+    // 조각 위 퍼센트 (8% 이상만 — 글씨가 겹치지 않게)
+    let acc2 = 0;
+    const labels = parts.map((x) => {
+      const len = (x.pct / 100) * C;
+      const mid = acc2 + len / 2;
+      acc2 += len;
+      if (!x.n || x.pct < 8) return '';
+      const ang = (mid / C) * 2 * Math.PI - Math.PI / 2;
+      const lx = cx + Math.cos(ang) * r;
+      const ly = cy + Math.sin(ang) * r;
+      return `<text class="rpt-donut-num" x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}">${x.pct}%</text>`;
+    }).join('');
+    const top = parts.slice().sort((p, q) => q.n - p.n)[0];
+    return `<div class="rpt-donut-wrap">
+      <svg viewBox="0 0 320 320" role="img" aria-label="오행 비율 도넛 차트" class="rpt-donut">
+        <g transform="rotate(-90 ${cx} ${cy})">
+          <circle class="rpt-donut-track" cx="${cx}" cy="${cy}" r="${r}" stroke-width="${sw}" />
+          ${arcs}
+        </g>
+        ${labels}
+        <text x="${cx}" y="${cy - 8}" class="rpt-donut-center">${a.total || 0}글자</text>
+        <text x="${cx}" y="${cy + 14}" class="rpt-donut-sub">${esc(T_.EL[top.e].name)}이 가장 많음</text>
+      </svg>
+      <ul class="rpt-donut-legend">
+        ${parts.map((x) => `<li>
+          <span class="rpt-donut-dot rpt-fill-${x.e}"></span>
+          <span class="rpt-donut-name">${esc(T_.EL[x.e].name)}</span>
+          <span class="rpt-donut-val">${x.n}개 · <b>${x.pct}%</b></span>
+        </li>`).join('')}
+      </ul>
+    </div>`;
+  }
+
   /* ────────────────────────── 명식 요약 줄 ────────────────────────── */
   function birthLine(a) {
     const r = a.r;
@@ -301,6 +370,21 @@
       ${p(`여덟 글자를 세는 기준은 천간 넷과 지지 넷, 모두 여덟 개입니다. 태어난 시간을 모르면 시주를 빼고 여섯 개로 셉니다. 그래서 시간을 모르는 사주는 분포가 조금 단순하게 보입니다.`)}
       ${p(`많은 기운은 이미 잘 쓰고 있는 힘이고, 적은 기운은 아직 손에 쥐지 않은 힘입니다. 많은 기운을 억지로 줄이려 애쓰기보다, 그 힘을 나눌 곳을 찾는 편이 훨씬 편합니다.`)}
       ${box('분포에서 먼저 보이는 것', `<p>${esc(callName(a))}은 <b>${a.strong.map((e) => T_.EL[e].name).join(' · ')}</b>의 기운이 가장 많고, ${a.missing.length ? `<b>${a.missing.map((e) => T_.EL[e].name).join(' · ')}</b>의 기운은 원국에 거의 없습니다.` : '다섯 기운이 모두 원국에 있습니다.'} ${a.weak.length && !a.missing.length ? `가장 적은 기운은 <b>${a.weak.map((e) => T_.EL[e].name).join(' · ')}</b>입니다.` : ''}</p><p>없는 기운은 흠이 아닙니다. 그 기운이 하는 일을 생활 습관으로 대신하면 됩니다. 이 분석지의 마지막 장(처방과 개운)에 그 방법을 정리해 두었어요.</p>`, 'accent')}
+    `));
+
+    out.push(page(meta, ch, '오행 비율 — 도넛으로 한눈에', `
+      <h2 class="rpt-h2">오행 비율 한눈에</h2>
+      ${lead('같은 여덟 글자를 도넛으로 돌려 놓으면 어느 기운이 얼마만큼 자리를 차지하는지 한눈에 들어옵니다. 막대그래프와 같은 값을 다른 각도에서 본 것이에요.')}
+      ${svgDonut(a)}
+      ${p(`도넛에서 넓은 자리를 차지한 기운이 ${esc(callName(a))}이 타고나서 자주 쓰게 되는 힘입니다. 반대로 얇은 조각은 생활에서 천천히 채워 갈 자리예요.`)}
+      ${p(`이 사주는 ${donutParts(a).slice().sort((x, y) => y.n - x.n || T_.ELEMENTS.indexOf(x.e) - T_.ELEMENTS.indexOf(y.e)).map((x) => `${esc(T_.EL[x.e].name)} ${x.pct}%`).join(' · ')} 순서로 놓여 있습니다. 조각이 큰 기운부터 읽으면 이 사람이 어디서 힘을 얻고 어디서 숨이 차는지 금방 보입니다.`)}
+      ${(() => {
+        const parts = donutParts(a);
+        const top = parts.slice().sort((x, y) => y.n - x.n)[0];
+        const low = parts.slice().sort((x, y) => x.n - y.n || T_.ELEMENTS.indexOf(x.e) - T_.ELEMENTS.indexOf(y.e))[0];
+        return box('이 도넛을 생활에 쓰는 법', `<p>${esc(T_.EL[top.e].name)}의 기운이 가장 많습니다. 그 힘은 ${esc(T_.EL[top.e].act)} 같은 일로 밖에 내보내면 마음이 가벼워집니다.</p><p>${esc(T_.EL[low.e].name)}의 기운은 가장 적습니다. ${esc(T_.EL[low.e].act)}처럼 작은 일부터 시작하면 그 자리가 조금씩 채워집니다.</p>`, 'accent');
+      })()}
+      ${box('도넛 읽는 법', `<p>동그라미는 여덟 글자 전체(또는 시간을 모르면 여섯 글자)를 뜻합니다. 조각의 넓이가 그 기운의 개수 비율이고, 조각 안의 숫자가 퍼센트예요. 가운데에는 가장 많은 기운을 적었습니다.</p><p>남은 조각이 <b>2%</b>처럼 아주 얇아도 없어진 것은 아닙니다. 원국에 한 글자라도 있으면 그 기운은 살아 있어요.</p>`, 'gold')}
     `));
 
     out.push(page(meta, ch, '오행 상생·상극 — 기운이 도는 길', `
@@ -713,6 +797,51 @@
     정인: '배우고 도움받기 좋은 달',
   };
 
+  /* ── 월운 지수 게이지 · 해시태그 ── */
+  /** 한 달의 안정·대비 지수를 이 사주의 값으로 계산한다 (규칙은 saju.js monthSignal) */
+  function monthGauge(a, m) {
+    const S_ = S();
+    const ctx = {
+      yongsin: (a.r.advanced && a.r.advanced.yongsin) || [],
+      natalBranches: (a.r.keys || []).map((k) => a.r.pillarDetails[k].branch).filter(Boolean),
+      strong: a.strong || [],
+    };
+    return S_.monthSignal(m, ctx);
+  }
+
+  function gaugeRow(label, value, kind) {
+    const v = Math.max(0, Math.min(100, Math.round(value)));
+    return `<div class="rpt-gauge">
+        <span class="rpt-gauge-l">${label}</span>
+        <span class="rpt-gauge-track"><span class="rpt-gauge-fill rpt-gauge-${kind}" style="width:${v}%"></span></span>
+        <span class="rpt-gauge-n">${v}</span>
+      </div>`;
+  }
+
+  function monthTagsHTML(sig) {
+    return `<div class="rpt-month-tags">${(sig.tags || []).map((t) => `<span class="rpt-tag">#${esc(t)}</span>`).join('')}</div>`;
+  }
+
+  /** 한 달 카드 — 머리 · 지수 두 줄 · 해시태그 · 풀이 */
+  function monthCard(a, m) {
+    const sig = monthGauge(a, m);
+    return `<div class="rpt-month-card${m.now ? ' is-now' : ''}">
+      <div class="rpt-month-head">
+        <b>${esc(m.label)}</b>
+        <span class="rpt-month-gz">${esc(m.ganzhi)}</span>
+        <span class="rpt-sub">${esc(m.stemTenGod)} · ${esc(m.stage12)}</span>
+        ${m.now ? '<span class="rpt-now">이번 달</span>' : ''}
+        <span class="rpt-month-level">${esc(sig.level)}</span>
+      </div>
+      <div class="rpt-gauges">
+        ${gaugeRow('안정 지수', sig.stance, 'stance')}
+        ${gaugeRow('대비 지수', sig.alert, 'alert')}
+      </div>
+      ${monthTagsHTML(sig)}
+      <p>${esc(monthAdviceText(m))} <span class="rpt-sub">조심할 것: ${esc(MONTH_CAUTION[m.stemTenGod] || '')}</span></p>
+    </div>`;
+  }
+
   function chapter5(a, meta) {
     const T_ = T();
     const out = [];
@@ -752,18 +881,24 @@
     out.push(page(meta, ch, '앞으로 12달 — 월운표', `
       <h2 class="rpt-h2">앞으로 12달</h2>
       ${lead('월운은 달마다 바뀌는 기운입니다. 오늘부터 12달을 순서대로 적었습니다. 시기는 양력 달 기준이에요.')}
-      ${table(['달', '간지', '겉', '속', '운성'], months.map((m, i) => [m.label, { html: `<b>${esc(m.ganzhi)}</b>` }, m.stemTenGod, m.branchTenGod, m.stage12, i === 0 ? { html: '<b>이번 달</b>' } : '']), 'rpt-month-table')}
+      ${table(['달', '간지', '겉', '속', '운성', '안정', '대비'], months.map((m) => {
+        const sig = monthGauge(a, m);
+        return [m.label, { html: `<b>${esc(m.ganzhi)}</b>` }, m.stemTenGod, m.branchTenGod, m.stage12,
+          { html: `<b>${sig.stance}</b>` }, { html: `<b>${sig.alert}</b>` }];
+      }), 'rpt-month-table')}
       ${p(`월운은 절기로 바뀝니다. 그래서 양력 달과 조금 어긋나 보일 수 있어요. 표의 달은 양력 달 기준으로 묶어 적었습니다.`)}
       ${p(`달을 읽을 때는 그달의 천간(겉으로 하는 일)과 지지(속으로 느끼는 마음)를 나눠 보세요. 겉과 속이 다르면 마음이 분주한 달입니다.`)}
+      ${box('안정·대비 지수는 이렇게 계산했습니다', `<p><b>안정 지수</b>는 그달의 십신이 주는 힘, 용신·희신이 들어오는지, 원국 지지와 육합·삼합이 되는지, 운성의 세기에 따라 올라가고 충·형·파·해·원진이 생기면 내려갑니다. <b>대비 지수</b>는 편관·겁재·상관처럼 미리 준비해야 하는 기운과 충·원진의 작용에 무게를 둔 값입니다.</p><p>두 지수 모두 50을 기준으로 반가운 것과 조심할 것을 더하고 빼서 5~97 사이로 맞춘 참고값입니다. 높고 낮음이 좋고 나쁨이 아니라, 그달에 무엇을 먼저 할지 고르는 기준으로 쓰세요.</p>`, 'gold')}
       ${box('이번 달', `<p>이번 달은 <b>${esc(months[0] ? months[0].ganzhi : '-')}</b>, ${esc(months[0] ? MONTH_ADVICE[months[0].stemTenGod] : '')}입니다. 급한 결정보다 정리와 준비에 쓰면 좋아요.</p>`, 'accent')}
     `));
 
-    for (let i = 0; i < months.length; i += 4) {
-      const part = months.slice(i, i + 4);
+    for (let i = 0; i < months.length; i += 3) {
+      const part = months.slice(i, i + 3);
       out.push(page(meta, ch, `12달 해석 (${i + 1}~${i + part.length}번째 달)`, `
         <h2 class="rpt-h2">${i + 1}번째 ~ ${i + part.length}번째 달</h2>
-        ${part.map((m) => `<h3 class="rpt-h3">${esc(m.label)} · ${esc(m.ganzhi)} <span class="rpt-sub">${esc(m.stemTenGod)} · ${esc(m.stage12)}</span></h3>${p(`${esc(monthAdviceText(m))}`)}${p(`<span class="rpt-sub">조심할 것: ${esc(MONTH_CAUTION[m.stemTenGod] || '')}</span>`)}`).join('')}
-        ${box('이 달들을 쓰는 법', '<p>달마다 좋고 나쁨이 있는 것이 아니라, 그 달에 무엇을 하면 편한지가 있습니다. 중요한 일은 기운이 순한 달에 두고, 조심할 달에는 확인과 정리에 시간을 쓰세요.</p>')}
+        ${lead('달마다 안정 지수와 대비 지수를 달아 무게를 보여 드렸습니다. 해시태그는 그달에 먼저 챙길 것만 두세 개로 줄였어요.')}
+        ${part.map((m) => monthCard(a, m)).join('')}
+        ${box('이 달들을 쓰는 법', '<p>달마다 좋고 나쁨이 있는 것이 아니라, 그 달에 무엇을 하면 편한지가 있습니다. 안정 지수가 높은 달에는 중요한 약속과 결정을, 대비 지수가 높은 달에는 확인과 정리에 시간을 쓰세요.</p>')}
       `));
     }
 
@@ -1634,6 +1769,7 @@ ${renderHTML(report)}
   const Report = {
     DEFAULT_BRAND, FONT_STACK, buildReport, render, renderHTML, exportHTML, fit, overflowPages, reportCSS,
     nameOf, birthLine, pillarsLine, todayText, chapterList: (r) => r.chapters,
+    monthGauge, donutParts, svgDonut,
   };
   root.Report = Report;
   if (typeof module !== 'undefined' && module.exports) module.exports = Report;

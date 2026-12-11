@@ -178,6 +178,22 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(23
   box-shadow: inset 0 0 0 1px rgba(232, 192, 125, .18);
 }
 .ask-mode-hint { flex-basis: 100%; font-size: .74em; color: var(--text-soft); margin: 0; }
+
+/* 태어난 시간: 시각 입력 / 시진 선택 (v2.1) */
+.p-time-modes { display: inline-flex; gap: 6px; margin: 0 0 8px; }
+.p-time-mode {
+  border: 1px solid var(--line); background: #1b1422; color: var(--text-dim);
+  padding: .32em .8em; border-radius: 999px; cursor: pointer; font-size: .82em; font-weight: 700;
+  min-height: 34px; line-height: 1.2;
+}
+.p-time-mode[aria-pressed="true"] {
+  background: var(--panel-2); color: var(--gold); border-color: var(--gold-dark);
+}
+.p-time-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.p-time-line .p-time { flex: 1 1 120px; min-width: 0; }
+.p-time-line .p-sijin { flex: 1 1 150px; min-width: 0; }
+.p-nohour-wrap { flex: 0 0 auto; white-space: nowrap; }
+.p-sijin-note { font-size: .76em; color: var(--text-soft); line-height: 1.5; margin: 6px 0 0; }
 .panel-foot { font-size: .82em; color: var(--text-soft); margin: 12px 0 0; }
 .panel-foot.tight { margin: 0 0 14px; }
 .form-panel { position: sticky; top: 76px; }
@@ -635,6 +651,54 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 .rpt-diagram-legend i { display: inline-block; width: 14pt; height: 0; border-top: 2pt solid; vertical-align: middle; margin-right: 3pt; }
 .rpt-diagram-legend .lg-sheng { border-color: #6f8f74; }
 .rpt-diagram-legend .lg-ke { border-color: #a8553f; border-top-style: dashed; }
+
+/* ── 오행 비율 도넛 (v2.1) ── */
+.rpt-donut-wrap { display: flex; align-items: center; gap: 12pt; margin: 6pt 0 8pt; }
+.rpt-donut { width: 96mm; height: 96mm; flex: 0 0 auto; }
+.rpt-page.tight .rpt-donut { width: 78mm; height: 78mm; }
+.rpt-page.tighter .rpt-donut { width: 72mm; height: 72mm; }
+.rpt-donut-track { fill: none; stroke: rgba(0,0,0,.07); }
+.rpt-donut-seg { fill: none; }
+.rpt-donut-목 { stroke: #5c9a72; }
+.rpt-donut-화 { stroke: #cf6a51; }
+.rpt-donut-토 { stroke: #c29a4a; }
+.rpt-donut-금 { stroke: #8b95a8; }
+.rpt-donut-수 { stroke: #4f7fae; }
+.rpt-donut-center { text-anchor: middle; font-size: 15pt; font-weight: 800; fill: currentColor; }
+.rpt-donut-sub { text-anchor: middle; font-size: 8.2pt; opacity: .62; fill: currentColor; }
+.rpt-donut-num { text-anchor: middle; font-size: 8.8pt; font-weight: 800; fill: #fff; stroke: rgba(0,0,0,.28); stroke-width: .5; paint-order: stroke; }
+.rpt-donut-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 4.5pt; font-size: 8.8pt; flex: 1 1 auto; }
+.rpt-donut-legend li { display: grid; grid-template-columns: 10pt 1fr auto; gap: 5pt; align-items: center; }
+.rpt-donut-dot { width: 9pt; height: 9pt; border-radius: 2pt; display: inline-block; }
+.rpt-donut-val { text-align: right; opacity: .85; }
+
+/* ── 월운 지수 게이지 · 해시태그 (v2.1) ── */
+.rpt-month-card {
+  border: .7pt solid rgba(0,0,0,.14); border-radius: 5pt; padding: 7pt 9pt 6pt;
+  margin: 0 0 7pt; background: rgba(255,255,255,.38);
+}
+.rpt-month-card.is-now { border-color: var(--rpt-point); background: rgba(232,192,125,.14); }
+.rpt-month-head { display: flex; align-items: center; gap: 6pt; flex-wrap: wrap; font-size: 11pt; margin-bottom: 3pt; }
+.rpt-month-gz { font-weight: 800; }
+.rpt-month-level {
+  margin-left: auto; font-size: 8pt; border: .7pt solid rgba(0,0,0,.2); border-radius: 999px;
+  padding: .5pt 6pt; opacity: .82;
+}
+.rpt-gauges { display: grid; gap: 2.6pt; margin: 2pt 0 3pt; }
+.rpt-gauge { display: grid; grid-template-columns: 38pt 1fr 16pt; gap: 6pt; align-items: center; font-size: 8pt; }
+.rpt-gauge-l { opacity: .7; }
+.rpt-gauge-track { height: 6.4pt; background: rgba(0,0,0,.08); border-radius: 999px; overflow: hidden; }
+.rpt-gauge-fill { display: block; height: 100%; border-radius: 999px; }
+.rpt-gauge-stance { background: linear-gradient(90deg, #8ab396, #4f8a63); }
+.rpt-gauge-alert { background: linear-gradient(90deg, #dcb489, #bf7038); }
+.rpt-gauge-n { text-align: right; font-weight: 800; }
+.rpt-month-tags { display: flex; flex-wrap: wrap; gap: 3pt; margin: 2pt 0 4pt; }
+.rpt-tag {
+  font-size: 7.8pt; color: #6c6152; background: rgba(232,192,125,.24);
+  border-radius: 999px; padding: .7pt 5.5pt;
+}
+.rpt-month-card p { margin: 0; font-size: 9.3pt; line-height: 1.72; }
+.rpt-month-card p .rpt-sub { font-size: 8pt; }
 
 .rpt-toc { list-style: none; margin: 6pt 0 10pt; padding: 0; }
 .rpt-toc li { display: flex; align-items: baseline; gap: 6pt; font-size: 10pt; padding: 3.4pt 0; border-bottom: .5pt dotted rgba(0,0,0,.22); }

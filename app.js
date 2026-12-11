@@ -274,6 +274,32 @@
   /* ────────────────────────── 사람 입력 폼 ────────────────────────── */
   const PERSON_LABELS = ['나', '상대', '가족 1', '가족 2'];
 
+  /* 태어난 시간 — 시각(0930)으로 넣거나 12시진 가운데 고른다 */
+  function siJinOptionsHTML() {
+    const S = window.Saju;
+    return (S.SIJIN || []).map((x) => `<option value="${x.key}">${x.name} (${x.range})</option>`).join('');
+  }
+  function siJinNoteText(value) {
+    const S = window.Saju;
+    const t = value ? S.parseSiJin(value) : null;
+    if (t && t.ok) return `${t.name}(${t.range}) → ${t.normalized}으로 계산해요. 절입일(절기가 바뀌는 날)에 태어났다면 시각을 직접 넣는 편이 정확합니다.`;
+    return '시진은 두 시간 단위예요. 고르면 그 시진의 가운데 시각으로 계산합니다. 자시(23:00~00:59)는 자정을 넘긴 0시대도 시주를 자시로 보고, 날짜는 넣은 그대로 두고 계산해요(조자시).';
+  }
+  function setTimeMode(person, mode) {
+    if (!person) return;
+    const wantSiJin = mode === 'sijin';
+    $$('.p-time-mode', person).forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.tmode === 'sijin') === wantSiJin)));
+    const input = $('.p-time', person);
+    const sel = $('.p-sijin', person);
+    const note = $('.p-sijin-note', person);
+    if (input) input.hidden = wantSiJin;
+    if (sel) sel.hidden = !wantSiJin;
+    if (note) {
+      note.hidden = !wantSiJin;
+      if (wantSiJin) note.textContent = siJinNoteText(sel ? sel.value : '');
+    }
+  }
+
   function personHTML(idx, label) {
     return `
     <div class="person" data-idx="${idx}">
@@ -303,15 +329,23 @@
                  maxlength="10" placeholder="예: 19850415 또는 1985-04-15" aria-label="생년월일 (숫자 8자리, 예: 19850415)" />
           <p class="field-msg p-date-msg" hidden></p>
         </div>
-        <div class="field">
+        <div class="field full p-time-field">
           <label>태어난 시간</label>
-          <input class="p-time" type="text" inputmode="numeric" pattern="[0-9:]*" autocomplete="off" spellcheck="false"
-                 maxlength="5" placeholder="예: 0930 또는 09:30" aria-label="태어난 시간 (숫자 4자리, 예: 0930)" />
+          <div class="p-time-modes" role="group" aria-label="태어난 시간 넣는 방법">
+            <button type="button" class="p-time-mode" data-tmode="clock" aria-pressed="true">시각 입력</button>
+            <button type="button" class="p-time-mode" data-tmode="sijin" aria-pressed="false">시진 선택</button>
+          </div>
+          <div class="p-time-line">
+            <input class="p-time" type="text" inputmode="numeric" pattern="[0-9:]*" autocomplete="off" spellcheck="false"
+                   maxlength="5" placeholder="예: 0930 또는 09:30" aria-label="태어난 시간 (숫자 4자리, 예: 0930)" />
+            <select class="p-sijin" hidden aria-label="12시진 가운데 고르기">
+              <option value="">시진을 고르세요</option>
+              ${siJinOptionsHTML()}
+            </select>
+            <label class="check p-nohour-wrap"><input class="p-nohour" type="checkbox" />시간 모름</label>
+          </div>
           <p class="field-msg p-time-msg" hidden></p>
-        </div>
-        <div class="field">
-          <label>&nbsp;</label>
-          <label class="check"><input class="p-nohour" type="checkbox" />시간 모름</label>
+          <p class="p-sijin-note" hidden></p>
         </div>
       </div>
     </div>`;
@@ -400,6 +434,9 @@
     $('.p-nohour', node).checked = !!p.hourUnknown;
     const t = $('.p-time', node);
     if (t) t.disabled = !!p.hourUnknown;
+    const sel = $('.p-sijin', node);
+    if (sel) { sel.value = ''; sel.disabled = !!p.hourUnknown; }
+    setTimeMode(node, 'clock');
     setFieldMsg(node, 'date', '');
     setFieldMsg(node, 'time', '');
   }
@@ -2156,13 +2193,46 @@
       syncAddButtons(box, wrap, box.id === 'sajuPeople' ? $('#sajuKind').value : $('#mixedKind').value);
     });
 
-    // 시간 모름 체크 시 시간 비활성
+    // 시간 모름 체크 시 시간 칸·시진 고르기 모두 잠근다
     document.addEventListener('change', (e) => {
       if (!e.target.classList || !e.target.classList.contains('p-nohour')) return;
       const person = e.target.closest('.person');
       const t = $('.p-time', person);
+      const sel = $('.p-sijin', person);
       if (t) { t.disabled = e.target.checked; if (e.target.checked) t.value = ''; }
+      if (sel) { sel.disabled = e.target.checked; if (e.target.checked) sel.value = ''; }
+      if (!e.target.checked) {
+        const note = $('.p-sijin-note', person);
+        if (note && !note.hidden) note.textContent = siJinNoteText(sel ? sel.value : '');
+      }
       setFieldMsg(person, 'time', '');
+    });
+
+    // 태어난 시간 넣는 방법: 시각 입력 ↔ 시진 선택
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest ? e.target.closest('.p-time-mode') : null;
+      if (!btn) return;
+      const person = btn.closest('.person');
+      const nohourBox = person ? $('.p-nohour', person) : null;
+      if (!person || (nohourBox && nohourBox.checked)) return;
+      setTimeMode(person, btn.dataset.tmode);
+    });
+
+    // 시진을 고르면 그 시진의 대표 시각을 시간 칸에 넣는다 (만세력이 그대로 계산)
+    document.addEventListener('change', (e) => {
+      const sel = e.target;
+      if (!sel.classList || !sel.classList.contains('p-sijin')) return;
+      const person = sel.closest('.person');
+      if (!person) return;
+      const input = $('.p-time', person);
+      if (sel.value) {
+        const r = window.Saju.parseSiJin(sel.value);
+        if (r.ok && input) { input.value = r.normalized; setFieldMsg(person, 'time', ''); }
+      } else if (input) {
+        input.value = '';
+      }
+      const note = $('.p-sijin-note', person);
+      if (note) note.textContent = siJinNoteText(sel.value);
     });
 
     // 숫자로 치는 생년월일: 치는 동안 1985-04-15 모양으로 만들고, 8자리가 차면 바로 확인한다

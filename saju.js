@@ -717,11 +717,102 @@
       const list = (m === 1 ? y - 1 : y) === r.currentYear ? r.wolun : (m === 1 ? y - 1 : y) === r.currentYear + 1 ? r.wolunNext : null;
       const idx = m === 1 ? 12 : m - 1;
       const w = list ? list.find((x) => x.index === idx) : null;
-      if (w) out.push({ year: y, month: m, label: `${y}년 ${m}월`, ganzhi: w.ganzhi, stemTenGod: w.tenGodStem, branchTenGod: w.tenGodBranch, stage12: w.stage12, now: i === 0 });
+      if (w) out.push({ year: y, month: m, label: `${y}년 ${m}월`, ganzhi: w.ganzhi, stem: w.stem, branch: w.branch, stemTenGod: w.tenGodStem, branchTenGod: w.tenGodBranch, stage12: w.stage12, now: i === 0 });
       m++;
       if (m > 12) { m = 1; y++; }
     }
     return out;
+  }
+
+  /* ────────────────────────── 월운 신호(안정·대비 지수) ────────────────────────── */
+  // 십신이 달의 결을 어떻게 만드는지 — 안정 쪽 가감점
+  const MONTH_STANCE_TEN = {
+    정재: 9, 정관: 9, 정인: 8, 식신: 8, 편재: 3, 편인: 4, 비견: 2, 겁재: -5, 상관: -3, 편관: -7,
+  };
+  // 대비(준비·조심) 쪽 가감점
+  const MONTH_ALERT_TEN = {
+    편관: 11, 겁재: 9, 상관: 8, 편재: 5, 편인: 3, 비견: 2, 정관: 5, 정재: 3, 식신: 2, 정인: 1,
+  };
+  // 운성 — 힘이 차오르는 때인지 빠지는 때인지
+  const MONTH_STANCE_STAGE = { 장생: 5, 목욕: 1, 관대: 4, 건록: 6, 제왕: 5, 쇠: -3, 병: -4, 사: -5, 묘: -2, 절: -5, 태: 1, 양: 2 };
+  const MONTH_TAG_TEN = {
+    비견: '자기기준', 겁재: '경쟁', 식신: '실행', 상관: '표현', 편재: '확장',
+    정재: '돈정리', 편관: '몸챙김', 정관: '약속', 편인: '정리', 정인: '배움',
+  };
+  const MONTH_TAG_REL = { 충: '변화', 원진: '오해', 형: '조율', 파: '재정비', 해: '거리두기', 육합: '인연', 삼합: '함께', 방합: '한뜻' };
+
+  /**
+   * 한 달의 안정 지수·대비 지수·해시태그를 규칙으로 계산한다 (같은 사주·같은 달이면 늘 같은 값).
+   * @param {object} m upcomingMonths 의 한 달
+   * @param {object} ctx {yongsin:[천간], natalBranches:[지지], strong:[오행]}
+   * @returns {{stance:number, alert:number, tags:string[], level:string, factors:{good:string[],care:string[]}}}
+   */
+  function monthSignal(m, ctx) {
+    const c = ctx || {};
+    const yongEls = (c.yongsin || []).map((s) => STEM_ELEMENT[s]).filter(Boolean);
+    const natal = (c.natalBranches || []).filter(Boolean);
+    const strongEls = c.strong || [];
+    const stemEl = STEM_ELEMENT[m.stem] || '';
+    const brEl = BRANCH_ELEMENT[m.branch] || '';
+
+    let stance = 50;
+    let alert = 42;
+    const good = [];
+    const care = [];
+
+    // ① 십신 — 겉(천간)과 속(지지)을 함께 본다
+    const sStem = MONTH_STANCE_TEN[m.stemTenGod] || 0;
+    const sBranch = MONTH_STANCE_TEN[m.branchTenGod] || 0;
+    stance += sStem * 0.9 + sBranch * 0.7;
+    alert += (MONTH_ALERT_TEN[m.stemTenGod] || 0) * 0.9 + (MONTH_ALERT_TEN[m.branchTenGod] || 0) * 0.6;
+    if (sStem > 0) good.push(`${m.stemTenGod} 흐름`);
+    if (sStem < 0) care.push(`${m.stemTenGod} 기운`);
+
+    // ② 용희신 — 나에게 반가운 오행이 들어오는 달
+    if (yongEls.includes(stemEl)) { stance += 9; alert -= 7; good.push(`${stemEl}(용신)`); }
+    if (yongEls.includes(brEl)) { stance += 6; alert -= 5; good.push(`${brEl}(용신)`); }
+    if (yongEls.length && !yongEls.includes(stemEl) && !yongEls.includes(brEl)) { stance -= 2; }
+
+    // ③ 합·충 — 원국 지지와의 관계
+    let relTag = '';
+    for (const b of natal) {
+      if (has(PAIRS_HAP, m.branch, b)) { stance += 5; alert -= 3; relTag = relTag || '육합'; }
+      if (has(PAIRS_CHUNG, m.branch, b)) { stance -= 9; alert += 10; relTag = '충'; }
+      else if (has(PAIRS_WONJIN, m.branch, b)) { stance -= 5; alert += 6; relTag = relTag || '원진'; }
+      else if (has(PAIRS_HYEONG, m.branch, b)) { stance -= 4; alert += 5; relTag = relTag || '형'; }
+      else if (has(PAIRS_PA, m.branch, b)) { stance -= 3; alert += 4; relTag = relTag || '파'; }
+      else if (has(PAIRS_HAE, m.branch, b)) { stance -= 2; alert += 3; relTag = relTag || '해'; }
+    }
+    for (const t of TRIPLES) {
+      if (t.branches.includes(m.branch) && t.branches.filter((b) => natal.includes(b) || b === m.branch).length === 3) {
+        stance += 4; relTag = relTag || '삼합';
+      }
+    }
+    if (relTag === '충') care.push('원국과 충');
+    else if (['원진', '형', '파', '해'].includes(relTag)) care.push(`원국과 ${relTag}`);
+
+    // ④ 운성
+    stance += MONTH_STANCE_STAGE[m.stage12] || 0;
+    if (['사', '절', '병'].includes(m.stage12)) care.push(`${m.stage12}의 때`);
+
+    // ⑤ 이미 넘치는 기운이 또 들어오는 달은 대비가 필요하다
+    if (strongEls.includes(stemEl) && strongEls.includes(brEl)) { stance -= 4; alert += 5; care.push('강한 기운 겹침'); }
+    else if (strongEls.includes(brEl)) { alert += 2; }
+
+    const clamp = (n) => Math.max(5, Math.min(97, Math.round(n)));
+    const s = clamp(50 + (stance - 50) * 1.25);
+    const al = clamp(42 + (alert - 42) * 1.2);
+    const level = s >= 70 ? '순항' : s >= 58 ? '균형' : s >= 46 ? '천천히' : '정리';
+
+    const tags = [];
+    const push = (t) => { if (t && tags.length < 3 && !tags.includes(t)) tags.push(t); };
+    push(MONTH_TAG_TEN[m.stemTenGod]);
+    push(MONTH_TAG_TEN[m.branchTenGod]);
+    push(relTag ? MONTH_TAG_REL[relTag] : '');
+    push(level);
+    if (tags.length < 2) push('균형');
+
+    return { stance: s, alert: al, tags, level, factors: { good: [...new Set(good)], care: [...new Set(care)] } };
   }
 
   /* ────────────────────────── 두 사람 궁합 ────────────────────────── */
@@ -985,6 +1076,44 @@
     return { ok: true, unknown: false, hour: h, minute: m, normalized: `${pad2(h)}:${pad2(m)}` };
   }
 
+  /* ────────────────────────── 12시진 ────────────────────────── */
+  /**
+   * 12시진 — 두 시간씩 묶은 옛 시간 단위.
+   * 대표 시각은 그 시진의 한가운데(짝수 정시)로 잡아 시주(時柱)가 어긋나지 않게 한다.
+   *  · 묘시 05:00~06:59 → 06:00 (卯)
+   *  · 자시 23:00~00:59 → 00:00 (子) — 날짜는 넣은 그대로 두고 조자시로 본다
+   */
+  const SIJIN = [
+    { key: '자', branch: '子', name: '자시', range: '23:00~00:59', hour: 0, minute: 0, night: true },
+    { key: '축', branch: '丑', name: '축시', range: '01:00~02:59', hour: 2, minute: 0 },
+    { key: '인', branch: '寅', name: '인시', range: '03:00~04:59', hour: 4, minute: 0 },
+    { key: '묘', branch: '卯', name: '묘시', range: '05:00~06:59', hour: 6, minute: 0 },
+    { key: '진', branch: '辰', name: '진시', range: '07:00~08:59', hour: 8, minute: 0 },
+    { key: '사', branch: '巳', name: '사시', range: '09:00~10:59', hour: 10, minute: 0 },
+    { key: '오', branch: '午', name: '오시', range: '11:00~12:59', hour: 12, minute: 0 },
+    { key: '미', branch: '未', name: '미시', range: '13:00~14:59', hour: 14, minute: 0 },
+    { key: '신', branch: '申', name: '신시', range: '15:00~16:59', hour: 16, minute: 0 },
+    { key: '유', branch: '酉', name: '유시', range: '17:00~18:59', hour: 18, minute: 0 },
+    { key: '술', branch: '戌', name: '술시', range: '19:00~20:59', hour: 20, minute: 0 },
+    { key: '해', branch: '亥', name: '해시', range: '21:00~22:59', hour: 22, minute: 0 },
+  ];
+
+  /**
+   * 시진 이름(자·축·묘시·子 …)을 대표 시각으로 바꾼다.
+   * @returns {{ok:true, key, branch, name, range, hour, minute, normalized} | {ok:false, error}}
+   */
+  function parseSiJin(key) {
+    const s = String(key == null ? '' : key).trim();
+    if (!s) return { ok: false, error: '시진을 골라 주세요.' };
+    const hit = SIJIN.find((x) => x.key === s || x.branch === s || x.name === s || x.name === s.replace(/시$/, '') + '시');
+    if (!hit) return { ok: false, error: '없는 시진이에요. 자·축·인·묘·진·사·오·미·신·유·술·해 가운데 하나를 골라 주세요.' };
+    return {
+      ok: true, key: hit.key, branch: hit.branch, name: hit.name, range: hit.range,
+      hour: hit.hour, minute: hit.minute,
+      normalized: `${pad2(hit.hour)}:${pad2(hit.minute)}`,
+    };
+  }
+
   /** 입력 칸에 치는 동안 자동으로 1985-04-15 모양으로 만들어 준다 (숫자만 남기고 다듬기) */
   function formatBirthDateInput(text) {
     const digits = String(text == null ? '' : text).replace(/[^0-9]/g, '').slice(0, 8);
@@ -1001,6 +1130,7 @@
     fourPillars, tenGod, stage12, compute, analyze,
     upcomingMonths, pairReading, buildBrief, personBrief, basicReading,
     parseBirthDate, parseBirthTime, formatBirthDateInput,
+    SIJIN, parseSiJin, monthSignal,
   };
 
   root.Saju = Saju;
