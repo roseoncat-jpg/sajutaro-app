@@ -769,10 +769,10 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 .lp-heroes { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 8px; margin-top: 4px; }
 .lp-hero {
   position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
-  background: #1b1422; cursor: pointer; padding: 0; aspect-ratio: 16 / 11; display: flex; align-items: flex-end;
+  background: #1b1422; cursor: pointer; padding: 0; aspect-ratio: 4 / 5; display: flex; align-items: flex-end;
 }
 .lp-hero[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(232, 192, 125, .35); }
-.lp-hero .lh-bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.lp-hero .lh-bg { position: absolute; inset: 0; background-size: cover; background-position: center 42%; }
 .lp-hero .lh-name {
   position: relative; width: 100%; padding: 4px 6px; font-size: .68em; font-weight: 700;
   background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .72)); color: #fff; text-align: center;

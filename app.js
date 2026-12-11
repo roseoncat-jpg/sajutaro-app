@@ -1920,7 +1920,7 @@
     if (!box) return;
     const items = window.Landing.HEROES.map((h) => `<div class="lp-hero" role="button" tabindex="0" data-hero="${esc(h.id)}"
         aria-pressed="${!s.heroImg && s.heroId === h.id}" title="${esc(h.name)}">
-        <span class="lh-bg" style="background-image:${h.bg}"></span><span class="lh-name">${esc(h.name)}</span>
+        <span class="lh-bg" style="background-image:url('${h.src}'),${h.bg}"></span><span class="lh-name">${esc(h.name)}</span>
       </div>`);
     if (s.heroImg) {
       items.push(`<div class="lp-hero" role="button" tabindex="0" data-hero="mine" aria-pressed="true" title="내 사진">
@@ -1933,7 +1933,7 @@
     if (msg) {
       msg.textContent = s.heroImg
         ? '내 사진을 대표 이미지로 쓰고 있어요. 내보내는 파일 안에도 함께 들어갑니다. (이 기기에만 저장)'
-        : '올린 사진은 이 기기에만 저장되고, 내보내는 파일 안에도 함께 들어갑니다.';
+        : '그림을 눌러 고르세요. 내보내는 파일 안에 그림이 함께 들어갑니다.';
     }
   }
 
@@ -2034,15 +2034,23 @@
     }
   }
 
-  function landingHTMLNow() {
-    return window.Landing.buildHTML(landingSpec(), landingBrand());
+  function landingHTMLNow(opts) {
+    return window.Landing.buildHTML(landingSpec(), landingBrand(), opts);
+  }
+
+  /** 대표 그림을 파일 안에 넣을 수 있는 data: 주소로 (미리보기·내보내기·새 창이 같은 그림을 쓴다) */
+  function landingHeroAssets() {
+    const s = landingSpec();
+    if (s.heroImg) return Promise.resolve({});
+    return window.Landing.heroDataURL(s.heroId)
+      .then((data) => (data ? { [s.heroId]: data } : {}));
   }
 
   /** 미리보기 — 내보낼 파일과 같은 HTML 을 그대로 iframe 에 넣는다 */
   function paintLandingPreview() {
     const f = $('#landingFrame');
     if (!f) return;
-    const html = landingHTMLNow();
+    const html = landingHTMLNow({ relative: true });
     let y = 0;
     try { y = f.contentWindow.scrollY || 0; } catch (e) { /* 아직 문서가 없을 때 */ }
     f.srcdoc = html;
@@ -2065,23 +2073,36 @@
       $('#landingLink').focus();
       return;
     }
-    const html = window.Landing.buildHTML(s, landingBrand());
-    download(new Blob([html], { type: 'text/html;charset=utf-8' }), 'landing.html');
     const msg = $('#landingSaveMsg');
-    if (msg) msg.textContent = `landing.html 을 내려받았어요 (${Math.max(1, Math.round(html.length / 1024))}KB). 위 1단계 안내대로 넷리파이에 올리면 주소가 생깁니다.`;
-    toast('landing.html 을 내려받았어요. 안내 박스의 1단계를 따라 해 보세요.', 5200);
+    if (msg) msg.textContent = '대표 그림을 파일 안에 넣고 있어요…';
+    landingHeroAssets().then((assets) => {
+      const html = window.Landing.buildHTML(s, landingBrand(), { assets });
+      download(new Blob([html], { type: 'text/html;charset=utf-8' }), 'landing.html');
+      if (msg) msg.textContent = `landing.html 을 내려받았어요 (${Math.max(1, Math.round(html.length / 1024))}KB). 위 1단계 안내대로 넷리파이에 올리면 주소가 생깁니다.`;
+      toast('landing.html 을 내려받았어요. 안내 박스의 1단계를 따라 해 보세요.', 5200);
+    }).catch((e) => {
+      if (msg) msg.textContent = '';
+      toast((e && e.message ? e.message : '대표 그림을 넣지 못했어요') + ' 인터넷이 되는 곳에서 한 번 더 눌러 주세요.', 5200);
+    });
   }
 
   function openLandingWindow() {
-    const url = URL.createObjectURL(new Blob([landingHTMLNow()], { type: 'text/html;charset=utf-8' }));
-    const w = window.open(url, '_blank');
+    /* 창은 누른 그 순간 열어 두고(팝업 차단 방지), 그림을 넣은 뒤에 그 창으로 보낸다 */
+    const w = window.open('', '_blank');
     if (!w) {
-      URL.revokeObjectURL(url);
       toast('새 창이 막혔어요. 브라우저의 팝업 차단을 풀고 다시 눌러 주세요.');
       return;
     }
-    toast('새 창에서 랜딩페이지를 열었어요.');
-    setTimeout(() => URL.revokeObjectURL(url), 120000);
+    landingHeroAssets().then((assets) => {
+      const html = landingHTMLNow({ assets });
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+      try { w.location.href = url; } catch (e) { w.close(); toast('새 창을 열지 못했어요.'); return; }
+      toast('새 창에서 랜딩페이지를 열었어요.');
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+    }).catch(() => {
+      try { w.close(); } catch (e) { /* 이미 닫힌 창 */ }
+      toast('대표 그림을 넣지 못했어요. 인터넷이 되는 곳에서 한 번 더 눌러 주세요.', 5200);
+    });
   }
 
   /* ────────────────────────── 타로 배열 고르기 (4종 확장) ────────────────────────── */

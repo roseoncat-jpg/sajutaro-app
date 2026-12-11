@@ -13,30 +13,42 @@
 (function (root) {
   'use strict';
 
-  /* 대표 이미지 4종 — 사진 없이 색·그라데이션만으로 만든다 (파일 안에 그대로 들어감) */
+  /*
+   * 대표 이미지 4종 — 고화질 동양풍·타로 일러스트 (assets/landing/*.webp)
+   *  · src: 실제 그림. 앱 화면에서는 이 주소로 바로 그리고, 내보내는 landing.html
+   *    안에는 data: 로 바꿔 넣는다 (heroDataURL).
+   *  · bg: 그림이 아직 안 떴을 때 깔리는 같은 분위기의 그라데이션.
+   */
   const HEROES = [
     {
-      id: 'night', name: '밤하늘', dark: true, ink: '#f6f1ff',
-      bg: 'radial-gradient(1px 1px at 18% 22%, rgba(255,255,255,.85), transparent 60%),'
-        + 'radial-gradient(1.4px 1.4px at 72% 16%, rgba(255,255,255,.7), transparent 60%),'
-        + 'radial-gradient(1.2px 1.2px at 44% 38%, rgba(255,255,255,.55), transparent 60%),'
-        + 'radial-gradient(1px 1px at 84% 44%, rgba(255,255,255,.6), transparent 60%),'
-        + 'radial-gradient(1.1px 1.1px at 28% 62%, rgba(255,255,255,.45), transparent 60%),'
-        + 'radial-gradient(130% 100% at 70% 8%, #3d3468 0%, #262748 52%, #16182b 100%)',
+      id: 'hanok', name: '달빛 한옥', dark: true, ink: '#f8f2e6',
+      src: 'assets/landing/hanok.webp',
+      bg: 'radial-gradient(130% 100% at 72% 6%, #33405e 0%, #1e2a44 52%, #0d1424 100%)',
     },
     {
-      id: 'hanji', name: '한지', dark: false, ink: '#3a2f22',
-      bg: 'radial-gradient(120% 100% at 50% 0%, #faf3e1 0%, #efe3c8 52%, #e4d3b0 100%)',
+      id: 'tarot', name: '금박 타로', dark: true, ink: '#f6efff',
+      src: 'assets/landing/tarot.webp',
+      bg: 'radial-gradient(130% 100% at 50% 10%, #4a3060 0%, #2c2044 54%, #150f22 100%)',
     },
     {
-      id: 'peach', name: '살구 수채', dark: false, ink: '#4a2f28',
-      bg: 'radial-gradient(120% 100% at 18% 12%, #fff1e4 0%, #f8d0ba 52%, #e8ac92 100%)',
+      id: 'plum', name: '매화 서재', dark: true, ink: '#fdf6e6',
+      src: 'assets/landing/plum.webp',
+      bg: 'radial-gradient(130% 100% at 60% 8%, #6a5a44 0%, #443a2c 54%, #241d16 100%)',
     },
     {
-      id: 'sage', name: '연둣빛', dark: false, ink: '#2c3a2b',
-      bg: 'linear-gradient(158deg, #f4f8ef 0%, #dde8d5 56%, #c8d7bf 100%)',
+      id: 'moon', name: '청월 밤하늘', dark: true, ink: '#eef6ff',
+      src: 'assets/landing/moon.webp',
+      bg: 'radial-gradient(130% 100% at 62% 10%, #23445c 0%, #172c42 54%, #0a1420 100%)',
     },
   ];
+
+  /* 한 파일 미리보기(build.py)는 그림 파일을 함께 둘 수 없어, 그림을 data: 로 넣어 준다 */
+  if (root.__LANDING_HERO_ASSETS__ && typeof root.__LANDING_HERO_ASSETS__ === 'object') {
+    HEROES.forEach((h) => {
+      const data = root.__LANDING_HERO_ASSETS__[h.id];
+      if (/^data:image\//.test(data || '')) h.src = data;
+    });
+  }
 
   /* 신청 버튼이 향하는 곳 — 링크만 받고 결제·접수는 고른 서비스에서 한다 */
   const CONTACTS = [
@@ -75,7 +87,7 @@
   const DEFAULTS = {
     headline: '막힌 곳을 알면, 하루가 가벼워집니다',
     sub: '사주와 타로로 지금의 흐름을 짚고,\n오늘 바로 해 볼 일을 함께 찾습니다.',
-    heroId: 'night',
+    heroId: 'hanok',
     heroImg: '',
     products: [
       { name: '종합 사주 리포트', desc: '성격·재물·직업·애정·건강을 여덟 글자로 한 번에. 분석지 한 권으로 정리해 보내 드립니다.', price: 39000 },
@@ -178,7 +190,8 @@
   }
 
   /* ─────────────── 대표 이미지 계산 ─────────────── */
-  function heroPlan(s) {
+  function heroPlan(s, options) {
+    const o = options || {};
     if (s.heroImg) {
       return {
         img: s.heroImg, preset: null, dark: true, ink: '#fdf8ef',
@@ -186,6 +199,13 @@
       };
     }
     const p = heroOf(s.heroId);
+    const img = (o.assets && o.assets[p.id]) || (o.relative === true ? p.src : '');
+    if (img) {
+      return {
+        img, preset: p, dark: true, ink: p.ink,
+        style: "background-image:radial-gradient(130% 80% at 50% 46%,rgba(8,6,14,.62) 0%,rgba(8,6,14,.18) 72%),linear-gradient(180deg,rgba(10,8,16,.34) 0%,rgba(10,8,16,.46) 46%,rgba(10,8,16,.74) 100%),url('" + img + "');background-size:cover;background-position:center;background-repeat:no-repeat;",
+      };
+    }
     return {
       img: '', preset: p, dark: p.dark, ink: p.ink,
       style: 'background-image:' + p.bg + ';background-size:cover;background-position:center;',
@@ -290,7 +310,7 @@
   function buildHTML(spec, brand, opts) {
     const s = normalize(spec, brand);
     const b = brandInfo(brand);
-    const plan = heroPlan(s);
+    const plan = heroPlan(s, opts);
     const c = contactOf(s.contact);
     const link = normLink(s.link);
     const href = link || '#apply';
@@ -438,9 +458,46 @@
     });
   }
 
+  /**
+   * 고른 그림을 내려받을 파일에 넣을 수 있게 data: 주소로 바꾼다.
+   * (한 번 바꾼 것은 기억해 두고 다시 읽지 않는다 — 미리보기·내보내기·새 창에서 같이 씀)
+   */
+  const assetCache = {};
+
+  function heroDataURL(id) {
+    const p = heroOf(id);
+    const src = p && p.src;
+    if (!src) return Promise.resolve('');
+    if (/^data:image\//.test(src)) return Promise.resolve(src);
+    if (assetCache[src]) return Promise.resolve(assetCache[src]);
+    if (typeof fetch !== 'function' || typeof FileReader !== 'function') return Promise.resolve('');
+    return fetch(src, { cache: 'force-cache' })
+      .then((r) => {
+        if (!r || !r.ok) throw new Error('그림을 불러오지 못했어요.');
+        return r.blob();
+      })
+      .then((blob) => new Promise((resolve, reject) => {
+        /* 서버가 webp 를 octet-stream 으로 보내 주는 곳도 있어, 그림 종류는 주소로 정한다 */
+        const mime = /^image\//.test(blob.type || '') ? blob.type : (/\.webp$/i.test(src) ? 'image/webp' : 'image/jpeg');
+        const fr = new FileReader();
+        fr.onload = () => {
+          const s = String(fr.result || '');
+          const at = s.indexOf('base64,');
+          resolve(at > 0 ? 'data:' + mime + ';base64,' + s.slice(at + 7) : '');
+        };
+        fr.onerror = () => reject(new Error('그림을 파일로 바꾸지 못했어요.'));
+        fr.readAsDataURL(blob);
+      }))
+      .then((data) => {
+        if (!/^data:image\//.test(data)) throw new Error('그림 형식을 읽지 못했어요.');
+        assetCache[src] = data;
+        return data;
+      });
+  }
+
   const Landing = {
     HEROES, CONTACTS, DEFAULTS, MAX_PRODUCTS, MIN_PRODUCTS,
-    normalize, heroOf, heroPlan, contactOf, normLink, fmtPrice, priceOf, buildHTML, summary, readImage, luminance,
+    normalize, heroOf, heroPlan, contactOf, normLink, fmtPrice, priceOf, buildHTML, summary, readImage, luminance, heroDataURL,
   };
   root.Landing = Landing;
   if (typeof module !== 'undefined' && module.exports) module.exports = Landing;
