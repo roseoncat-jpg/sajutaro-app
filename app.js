@@ -972,8 +972,9 @@
     let live = '';
     try {
       let system, user;
+      const deepCards = !!(view && view.cards >= 7); // 켈틱 10장·양자택일 7장은 정밀 지침
       if (isTarot) {
-        system = window.Prompts.tarotSystem(askMode(), state.settings.brand);
+        system = window.Prompts.tarotSystem(askMode(), state.settings.brand, view);
         user = window.Prompts.tarotUser({
           spread: view, drawn: st.drawn, story: st.story, question: st.question,
         });
@@ -986,7 +987,10 @@
       }
       st.userPrompt = user;
       live = await streamAnswer({
-        system, user, maxTokens: isTarot ? 1800 : 3000, signal: ctl.signal,
+        system, user,
+        // 카드가 많으면 지침도 답도 길어서 잘리지 않게 넉넉히 준다
+        maxTokens: deepCards ? 3600 : isTarot ? 1800 : 3000,
+        signal: ctl.signal,
         onDelta: (p, all) => { ans.innerHTML = renderMD(all) + '<span class="caret"></span>'; },
       });
       st.answer = live;
@@ -2731,11 +2735,48 @@
       .join('\n\n');
   }
 
+  /* 사주명식 한눈 요약 — AI 풀이를 복사할 때 맨 위에 함께 붙는다.
+     내담자에게 그대로 보내도 되는 글자만 쓴다 (계산 근거·참고값은 넣지 않는다). */
+  function chartText(people) {
+    const label = { year: '연주', month: '월주', day: '일주', hour: '시주' };
+    const out = [];
+    for (const a of (people || [])) {
+      if (!a || !a.r) continue;
+      const r = a.r;
+      const input = a.input || r.input || {};
+      const kind = input.calendar === 'lunar' ? `음력${input.leap ? ' 윤달' : ''}` : '양력';
+      const birth = `${kind} ${r.solar.year}.${pad2(r.solar.month)}.${pad2(r.solar.day)}${input.hourUnknown ? ' · 시간 모름' : ` ${pad2(input.hour)}:${pad2(input.minute)}`}`;
+      out.push(`[사주 명식] ${a.name || '내담자'} · ${birth} · 만 ${r.currentAge}세`);
+      const pillars = a.keys.map((k) => {
+        const d = r.pillarDetails[k];
+        return `${label[k]} ${d.stem}${d.branch}(${d.stemKo}${d.branchKo})`;
+      });
+      if (input.hourUnknown) pillars.push('시주 없음(시간 모름)');
+      out.push(pillars.join(' · '));
+      out.push(`일간 ${r.dayStem}(${r.pillarDetails.day.stemKo}) ${a.dm.el} · 오행 ${window.Saju.ELEMENTS.map((e) => `${e} ${a.counts[e]}`).join(' · ')} (${a.missing.length ? `없는 오행: ${a.missing.join('·')}` : '다섯 오행 모두 있음'})`);
+      const d = r.daeun && r.daeun.current;
+      out.push(`현재 대운 ${d ? `${d.startAge}~${d.endAge}세 ${d.ganzhi}(${d.stemTenGod}/${d.branchTenGod}, ${d.stage12})` : '계산 범위 밖'}`);
+      const se = [];
+      if (a.seyun) se.push(`${a.seyun.year}년 ${a.seyun.ganzhi}(${a.seyun.tenGodStem}/${a.seyun.tenGodBranch})`);
+      if (a.nextSeyun) se.push(`${a.nextSeyun.year}년 ${a.nextSeyun.ganzhi}(${a.nextSeyun.tenGodStem}/${a.nextSeyun.tenGodBranch})`);
+      if (se.length) out.push(`세운 ${se.join(' · ')}`);
+      const months = (a.months || []).map((m) => `${m.year}.${pad2(m.month)} ${m.ganzhi}`).join(' / ');
+      if (months) out.push(`앞으로 12달 월운 ${months}`);
+      out.push('');
+    }
+    return out.join('\n').trim();
+  }
+
   function answerCopyText(mode) {
     const st = mode === 'saju' ? state.saju : mode === 'tarot' ? state.tarot : state.mixed;
     if (!st) return '';
     const pieces = [];
     if (st.answer && String(st.answer).trim()) {
+      // 사주 단독은 풀이만 보내면 근거가 사라진다 — 맨 위에 명식 요약을 함께 붙인다
+      if (mode === 'saju' && st.analyses && st.analyses.length) {
+        const chart = chartText(st.analyses);
+        if (chart) pieces.push(chart);
+      }
       pieces.push(String(st.answer).trim());
     } else {
       // AI 답이 아직 없을 때: 화면에 실제로 떠 있는 만세력·카드·기본 풀이 글을 모은다
