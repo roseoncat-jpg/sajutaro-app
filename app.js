@@ -925,10 +925,9 @@
       const v = window.Tarot.view(d);
       const pos = (st.spreadView || st.spread).positions[i];
       return `<div class="card-face ${v.reversed ? 'rev' : ''}">
-        <div class="cf-pos">${esc(pos.name)}</div>
+        <div class="cf-pos"><span class="cf-pos-name">${esc(pos.name)}</span>${v.reversed ? '<span class="cf-rev">역</span>' : ''}</div>
         <div class="cf-sym">${v.symbol}</div>
         <div class="cf-name">${esc(card.name)}</div>
-        ${v.reversed ? '<div class="cf-rev">역</div>' : ''}
         <div class="cf-key">${esc(v.keywords.split(',').slice(0, 2).join(' · '))}</div>
       </div>`;
     }).join('');

@@ -346,8 +346,17 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
 .card-face.rev { border-color: var(--rose); }
 .card-face .cf-sym { font-size: 1.6em; line-height: 1.2; }
 .card-face .cf-name { font-size: .84em; font-weight: 700; margin-top: 4px; }
-.card-face .cf-pos { font-size: .72em; color: var(--text-soft); }
-.card-face .cf-rev { position: absolute; top: 6px; right: 8px; font-size: .68em; color: var(--rose); }
+/* 자리 이름과 '역' 배지는 같은 줄에 두되, 좁은 카드에서는 배지가 아래 줄로 내려가 겹치지 않는다 */
+.card-face .cf-pos {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  gap: 3px; font-size: .72em; color: var(--text-soft); line-height: 1.3;
+}
+.card-face .cf-pos-name { min-width: 0; }
+.card-face .cf-rev {
+  flex: 0 0 auto; font-size: .92em; line-height: 1; color: var(--rose);
+  border: 1px solid rgba(224, 160, 184, .5); border-radius: 999px;
+  padding: 1px 4px 2px; background: rgba(224, 160, 184, .12);
+}
 .card-face .cf-key { font-size: .72em; color: var(--text-dim); margin-top: 4px; }
 .card-basic { border: 1px dashed var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
 .card-basic h3 { font-size: .98em; color: var(--gold); margin-bottom: 4px; }
