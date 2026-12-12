@@ -597,7 +597,7 @@
           { role: 'user', content: user },
         ],
       };
-      if (/^(o\d|gpt-(5|6))/i.test(model)) body.max_completion_tokens = tokens;
+      if (/^(o\d|gpt-(5|6))/i.test(model)) body.max_completion_tokens = Math.max(tokens, 4000);
       else body.max_tokens = tokens;
     } else if (provider === 'anthropic') {
       url = 'https://api.anthropic.com/v1/messages';
@@ -1854,7 +1854,7 @@
           const text = await streamAnswer({
             system: window.Promo.system(brand, channelId, tone),
             user: window.Promo.user({ prompt, channelId, angle, link, brand, tone }),
-            maxTokens: 900, signal: ctl.signal,
+            maxTokens: 1800, signal: ctl.signal,
             onDelta: (piece, all) => { if (card) card.textContent = all; },
           });
           items[i].text = String(text).trim();
