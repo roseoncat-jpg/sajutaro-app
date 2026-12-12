@@ -767,6 +767,8 @@
     const b = $('#basicOpenSet');
     if (b) b.addEventListener('click', openSettings);
     $('#sajuSave').disabled = false;
+    // 키가 없어도 추가 질문 칸은 미리 보여 준다 (누르면 키 안내가 뜬다)
+    showFollowup('saju');
   }
 
   async function generateSajuAnswer(st) {
@@ -959,6 +961,8 @@
             <p class="hint">${esc(S.meaning(d.card, d.reversed, 'advice'))}</p></div>`;
         }).join('');
       appendSettingsLink(ans);
+      // 키가 없어도 추가 질문 칸은 미리 보여 준다 (누르면 키 안내가 뜬다)
+      showFollowup(st.mode);
       return;
     }
 
@@ -1021,6 +1025,12 @@
     const hint = followEl(mode, 'FollowHint');
     if (!hint) return;
     const n = ((st && st.followups) || []).filter((f) => f && f.q).length;
+    if (!hasKey()) {
+      hint.textContent = n
+        ? `지금까지 ${n}개 물었어요 · API 키를 넣으면 몇 번이든 이어서 물어보실 수 있어요`
+        : 'API 키를 넣으면 몇 번이든 이어서 물어보실 수 있어요';
+      return;
+    }
     hint.textContent = n
       ? `지금까지 ${n}개 물었어요 · 몇 번이든 이어서 물어보실 수 있어요`
       : '몇 번이든 이어서 물어보실 수 있어요';
@@ -1041,8 +1051,15 @@
 
   async function askFollowup(mode, question) {
     const st = mode === 'saju' ? state.saju : mode === 'tarot' ? state.tarot : state.mixed;
+    // 키가 없으면 기본 풀이만 있어도 '먼저 풀이를 받아 주세요'보다 키 안내가 먼저다
+    if (!hasKey()) {
+      const inp = followEl(mode, 'Follow');
+      if (inp && !inp.value) inp.value = question;  // 설정을 다녀와도 적은 질문이 남게
+      toast('추가 질문은 API 키를 넣어야 쓸 수 있어요.');
+      openSettings();
+      return;
+    }
     if (!st || !st.answer) { toast('먼저 풀이를 받아 주세요.'); return; }
-    if (!hasKey()) { toast('추가 질문은 API 키를 넣어야 쓸 수 있어요.'); openSettings(); return; }
 
     const form = followEl(mode, 'FollowForm');
     if (form) form.hidden = false;

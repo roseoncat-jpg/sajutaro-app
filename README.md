@@ -116,6 +116,8 @@ python3 generate_codes.py --check SAJU-TAROT-DEMO
   바꾸고 싶으면 목록에서 고르거나 `목록 불러오기` 로 그 계정에서 쓸 수 있는 모델을 받아오세요.
 - **연결 확인** 버튼으로 바로 시험해 볼 수 있습니다.
 - 키가 없어도 **만세력·카드 뜻·기본 풀이**는 볼 수 있습니다. AI 상담문만 나오지 않습니다.
+- 키가 없어도 **추가 질문 칸은 그대로 보입니다.** (미리 보기용) 질문을 적고 보내기를 누르면
+  "추가 질문은 API 키를 넣어야 쓸 수 있어요" 안내와 함께 설정창이 열리고, 적은 질문은 칸에 남습니다.
 
 ### 비용 감각
 
@@ -233,7 +235,7 @@ Anthropic(Claude)은 브라우저 직접 호출을 위해 `anthropic-dangerous-d
 | 아이콘 | `icons/` 안의 파일을 같은 이름·크기로 바꿔 주세요 |
 
 `sw.js` 맨 위 `VERSION` 글자를 바꾸면, 이미 설치한 사람에게도 새 파일이 반영됩니다.
-(지금은 `sajutaro-v2.3.0`)
+(지금은 `sajutaro-v2.3.1`)
 
 ---
 
@@ -310,16 +312,18 @@ Anthropic(Claude)은 브라우저 직접 호출을 위해 `anthropic-dangerous-d
 | `tests/run.mjs` | 개발자용 자체 점검 (앱 쓰는 데는 필요 없음) |
 | `tests/browser-check.py` | 개발자용 화면 점검 (Playwright 필요, 앱 쓰는 데는 필요 없음) |
 | `tests/followup-check.py` | 추가 질문이 계속 이어지는지 확인 (Playwright) |
+| `tests/nokey-followup-check.py` | API 키 없이 기본 풀이에서도 추가 질문 칸이 보이고, 보내면 설정창이 열리는지 확인 (Playwright) |
 | `tests/v2-check.py` | v2.0~v2.3 기능 점검 — 브랜드·표지·분석지(도넛·월운 게이지)·타로 배열·홍보 글·랜딩페이지(그림·미리보기·HTML 내보내기)·등급 (Playwright) |
 | `build.py` | 개발자용: 단일 파일 미리보기와 배포 zip 다시 만들기 (`python3 build.py`) |
 
 자체 점검은 node 18 이상이 있으면 `node tests/run.mjs` 로 돌려 볼 수 있습니다.
-만세력·12시진·월운 지수·타로·코드·입력값 해석·화면 구성·분석지 쪽수·도넛/게이지·랜딩페이지 HTML·금칙어·PWA 파일까지 1,780여 항목을 확인합니다.
+만세력·12시진·월운 지수·타로·코드·입력값 해석·화면 구성·분석지 쪽수·도넛/게이지·랜딩페이지 HTML·금칙어·PWA 파일까지 1,840여 항목을 확인합니다.
 브라우저 화면까지 보려면 Playwright 를 설치하고 아래를 차례로 실행하세요.
 
 ```bash
 python3 tests/browser-check.py     # 숫자 입력·시진 선택·만세력·미리보기
 python3 tests/followup-check.py    # 추가 질문 무제한 이어가기
+python3 tests/nokey-followup-check.py  # 키 없이도 추가 질문 칸 미리 보기
 python3 tests/v2-check.py          # 브랜드·표지·분석지(도넛·게이지)·타로 배열·홍보 글·랜딩페이지·등급
 ```
 
