@@ -590,7 +590,10 @@
   }
 
   function sseLines(buffer) {
-    // 'data: {...}\n\n' 덩어리를 잘라 준다
+    // 'data: {...}' 덩어리를 빈 줄 경계로 잘라 준다.
+    // Gemini 는 줄바꿈을 \r\n 으로 보낸다 — '\n\n' 만 찾으면 이벤트를 하나도 자르지 못해 답이 통째로 빈다.
+    // (2026-12-14 "답이 비어 있어요" — \r\n\r\n 응답에서 0개가 잘리던 문제)
+    buffer = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const out = [];
     let idx;
     while ((idx = buffer.indexOf('\n\n')) >= 0) {
@@ -664,47 +667,54 @@
     let got = '';
     let thought = 0;        // 생각(추론) 조각만 온 양 — 답이 비었을 때 원인을 알려 주려고 센다
     let finish = '';
+    /* 이벤트 한 덩어리('data: ...' 줄 묶음)를 해석한다 — 스트리밍 중이든, 끝난 뒤 남은 조각이든 같은 규칙 */
+    const takeEvent = (ev) => {
+      for (const line of ev.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        let j;
+        try { j = JSON.parse(data); } catch (e) { continue; }
+        let piece = '';
+        if (provider === 'openai') {
+          piece = (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content) || '';
+          if (j.choices && j.choices[0] && j.choices[0].finish_reason === 'length') got += '\n\n(분량이 길어 끝까지 쓰지 못했어요. "이어서"라고 물어보세요.)';
+        } else if (provider === 'anthropic') {
+          if (j.type === 'content_block_delta' && j.delta) piece = j.delta.text || '';
+          if (j.type === 'error' && j.error) throw new Error('AI 오류: ' + (j.error.message || '알 수 없는 오류'));
+        } else {
+          const cand = j.candidates && j.candidates[0];
+          if (cand && cand.finishReason) finish = String(cand.finishReason);
+          if (j.promptFeedback && j.promptFeedback.blockReason) {
+            throw new Error('이 내용은 AI 쪽 안전 기준에 걸려 답을 만들지 못했어요. 질문을 조금 바꿔 다시 해 주세요.');
+          }
+          if (cand && cand.content && cand.content.parts) {
+            // 4세대 모델은 { thought: true, text } 조각(생각)과 답 조각이 섞여 온다.
+            // 생각 조각은 답이 아니므로 버린다 — 화면에 속마음이 섞여 나오면 안 된다.
+            piece = '';
+            for (const p of cand.content.parts) {
+              if (!p || typeof p.text !== 'string' || !p.text) continue;
+              if (p.thought === true) { thought += p.text.length; continue; }
+              piece += p.text;
+            }
+          }
+          if (j.error) throw new Error('AI 오류: ' + (j.error.message || '알 수 없는 오류'));
+        }
+        if (piece) { got += piece; onDelta(piece, got); }
+      }
+    };
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       buf += dec.decode(value, { stream: true });
       let events;
       [events, buf] = sseLines(buf);
-      for (const ev of events) {
-        for (const line of ev.split('\n')) {
-          if (!line.startsWith('data:')) continue;
-          const data = line.slice(5).trim();
-          if (!data || data === '[DONE]') continue;
-          let j;
-          try { j = JSON.parse(data); } catch (e) { continue; }
-          let piece = '';
-          if (provider === 'openai') {
-            piece = (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content) || '';
-            if (j.choices && j.choices[0] && j.choices[0].finish_reason === 'length') got += '\n\n(분량이 길어 끝까지 쓰지 못했어요. "이어서"라고 물어보세요.)';
-          } else if (provider === 'anthropic') {
-            if (j.type === 'content_block_delta' && j.delta) piece = j.delta.text || '';
-            if (j.type === 'error' && j.error) throw new Error('AI 오류: ' + (j.error.message || '알 수 없는 오류'));
-          } else {
-            const cand = j.candidates && j.candidates[0];
-            if (cand && cand.finishReason) finish = String(cand.finishReason);
-            if (j.promptFeedback && j.promptFeedback.blockReason) {
-              throw new Error('이 내용은 AI 쪽 안전 기준에 걸려 답을 만들지 못했어요. 질문을 조금 바꿔 다시 해 주세요.');
-            }
-            if (cand && cand.content && cand.content.parts) {
-              // 4세대 모델은 { thought: true, text } 조각(생각)과 답 조각이 섞여 온다.
-              // 생각 조각은 답이 아니므로 버린다 — 화면에 속마음이 섞여 나오면 안 된다.
-              piece = '';
-              for (const p of cand.content.parts) {
-                if (!p || typeof p.text !== 'string' || !p.text) continue;
-                if (p.thought === true) { thought += p.text.length; continue; }
-                piece += p.text;
-              }
-            }
-            if (j.error) throw new Error('AI 오류: ' + (j.error.message || '알 수 없는 오류'));
-          }
-          if (piece) { got += piece; onDelta(piece, got); }
-        }
-      }
+      for (const ev of events) takeEvent(ev);
+    }
+    buf += dec.decode();          // 글자 경계에 걸려 남은 바이트까지
+    if (buf.trim()) {             // 마지막 이벤트가 빈 줄 없이 끝났을 때 — 이걸 빼먹으면 답이 통째로 빈다
+      const [last] = sseLines(buf + '\n\n');
+      for (const ev of last) takeEvent(ev);
     }
     if (!got.trim()) {
       if (thought) {

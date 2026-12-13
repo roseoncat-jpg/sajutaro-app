@@ -1,4 +1,4 @@
-# 사주 · 타로 분석실 (웹앱) — v2.3.12
+# 사주 · 타로 분석실 (웹앱) — v2.3.13
 
 사주 만세력과 타로 78장으로 상담문을 쓰고 **60~80쪽 분석지**까지 만드는 **1인 상담실 웹앱**입니다.
 컴퓨터에서는 넓은 2단 화면으로, 폰에서는 앱처럼(홈 화면에 추가) 쓸 수 있습니다.
@@ -119,6 +119,12 @@ python3 generate_codes.py --check SAJU-TAROT-DEMO
 
 > ⚠️ **ChatGPT Plus · 클로드 Pro 같은 유료 구독만으로는 연결되지 않습니다.** 세 곳 모두 **API 키를 따로 발급**하고
 > 그 계정에 **결제(크레딧)를 충전**해야 이 앱에서 AI가 돌아갑니다. 구독료와 API 요금은 따로 나갑니다.
+
+> 🔧 **v2.3.13에서 고친 것 — Gemini 에서 또 “답이 비어 있어요” (2026-12-14)**
+> Google Gemini 는 스트림(SSE)의 줄바꿈을 `\r\n` 으로 보냅니다. 앱은 빈 줄 경계를 `\n\n` 으로만 찾고 있어서
+> **이벤트를 하나도 잘라 내지 못했고**, 스트림이 끝난 뒤 버퍼에 남은 조각도 처리하지 않아 답이 통째로 비었습니다.
+> 이제 `\r\n`·`\r` 을 `\n` 으로 맞춰 자르고, **스트림이 끝나면 남은 마지막 조각까지** 답으로 씁니다.
+> (OpenAI·Claude 가 보내는 `\n\n` 응답은 그대로 동작합니다. 점검: `tests/sse-crlf-check.py`)
 
 > 🔧 **v2.3.10에서 고친 것 — Gemini “답이 비어 있어요”**
 > Gemini 4세대(`gemini-4-hydrogen` 등)는 답을 쓰기 전에 **생각(추론) 토큰**을 먼저 씁니다.
@@ -280,7 +286,7 @@ Anthropic(Claude)은 브라우저 직접 호출을 위해 `anthropic-dangerous-d
 | 아이콘 | `icons/` 안의 파일을 같은 이름·크기로 바꿔 주세요 |
 
 `sw.js` 맨 위 `VERSION` 글자를 바꾸면, 이미 설치한 사람에게도 새 파일이 반영됩니다.
-(지금은 `sajutaro-v2.3.12`)
+(지금은 `sajutaro-v2.3.13`)
 
 ---
 
@@ -360,6 +366,7 @@ Anthropic(Claude)은 브라우저 직접 호출을 위해 `anthropic-dangerous-d
 | `tests/nokey-followup-check.py` | API 키 없이 기본 풀이에서도 추가 질문 칸이 보이고, 보내면 설정창이 열리는지 확인 (Playwright) |
 | `tests/v2-check.py` | v2.0~v2.3 기능 점검 — 브랜드·표지·분석지(도넛·월운 게이지)·타로 배열·홍보 글·랜딩페이지(그림·미리보기·HTML 내보내기)·등급 (Playwright) |
 | `tests/deep-fix-check.py` | 사주 복사본의 명식 요약과 10장 정밀 지침·토큰 분기 확인 (Playwright) |
+| `tests/sse-crlf-check.py` | Gemini 가 CRLF(`\r\n`)로 보내는 응답에서도 답이 나오는지 확인 (Playwright) |
 | `tests/reunion-check.py` | v2.3.9 재회 상담과 상대 칸 정리 — 궁합→1인 전환·적어 둔 칸 보존·재회 상담 1명 풀이 (Playwright) |
 | `build.py` | 개발자용: 단일 파일 미리보기와 배포 zip 다시 만들기 (`python3 build.py`) |
 
