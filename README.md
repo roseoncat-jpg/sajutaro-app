@@ -1,4 +1,4 @@
-# 사주 · 타로 분석실 (웹앱) — v2.3.7
+# 사주 · 타로 분석실 (웹앱) — v2.3.8
 
 사주 만세력과 타로 78장으로 상담문을 쓰고 **60~80쪽 분석지**까지 만드는 **1인 상담실 웹앱**입니다.
 컴퓨터에서는 넓은 2단 화면으로, 폰에서는 앱처럼(홈 화면에 추가) 쓸 수 있습니다.
@@ -116,6 +116,9 @@ python3 generate_codes.py --check SAJU-TAROT-DEMO
 | OpenAI | platform.openai.com → API keys | `sk-…` | 가장 무난합니다. 쓴 만큼만 결제. |
 | Anthropic | console.anthropic.com → API keys | `sk-ant-…` | 문장이 차분합니다. |
 | Google Gemini | aistudio.google.com → Get API key | `AIza…` | 무료 한도가 있어 처음 시험하기 좋습니다. |
+
+> ⚠️ **ChatGPT Plus · 클로드 Pro 같은 유료 구독만으로는 연결되지 않습니다.** 세 곳 모두 **API 키를 따로 발급**하고
+> 그 계정에 **결제(크레딧)를 충전**해야 이 앱에서 AI가 돌아갑니다. 구독료와 API 요금은 따로 나갑니다.
 
 ### 세 곳 발급 순서 (설정 창의 접이식 안내와 같은 내용)
 
@@ -268,7 +271,7 @@ Anthropic(Claude)은 브라우저 직접 호출을 위해 `anthropic-dangerous-d
 | 아이콘 | `icons/` 안의 파일을 같은 이름·크기로 바꿔 주세요 |
 
 `sw.js` 맨 위 `VERSION` 글자를 바꾸면, 이미 설치한 사람에게도 새 파일이 반영됩니다.
-(지금은 `sajutaro-v2.3.7`)
+(지금은 `sajutaro-v2.3.8`)
 
 ---
 

@@ -399,6 +399,11 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
 .set-group legend { font-size: .84em; color: var(--gold); padding: 0 6px; }
 .set-group .hint { margin-bottom: 12px; }
 .set-help { font-size: .86em; color: var(--text-soft); margin-bottom: 14px; }
+.key-warn {
+  border: 1px solid #8a5b2a; border-radius: 10px; padding: 9px 12px;
+  background: rgba(255, 178, 82, .1); color: #ffd7a8; line-height: 1.55;
+}
+.key-warn b { color: #ffe6c4; }
 .set-help summary { cursor: pointer; color: var(--text-dim); }
 .set-help ul { padding-left: 1.1em; }
 .set-help ol { padding-left: 1.3em; margin: 4px 0 8px; }
