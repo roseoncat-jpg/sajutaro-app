@@ -102,7 +102,7 @@
     'gemini-4-carbon': '최고성능 · 요금 가장 높음',
   };
   const PROVIDER_LABEL = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' };
-  const PROVIDER_KEY_HINT = { openai: 'sk-…', anthropic: 'sk-ant-…', gemini: 'AIza… 또는 AQ…' };
+  const PROVIDER_KEY_HINT = { openai: 'sk-…', anthropic: 'sk-ant-…', gemini: 'AQ.… 또는 AIza…' };
   // Gemini 4세대(생각·추론 모델)는 본문을 쓰기 전에 생각 토큰을 먼저 쓴다.
   // 출력 한도를 작게 주면 생각만 하다 끝나서 text 가 비어 돌아온다(2026-12-13 실제).
   // 그래서 Gemini 로 보낼 때는 늘 이만큼은 열어 둔다. 한도는 '최대'라서 다 쓰지 않으면 요금도 그만큼만 나간다.
