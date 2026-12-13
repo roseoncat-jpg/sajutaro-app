@@ -344,6 +344,11 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
   padding: 10px 8px 12px; text-align: center; position: relative;
 }
 .card-face.rev { border-color: var(--rose); }
+.card-face .cf-img {
+  display: block; width: 100%; aspect-ratio: 4 / 7; object-fit: cover;
+  margin: 2px 0 6px; border-radius: 7px; border: 1px solid var(--gold-dark); background: #1d1526;
+}
+.card-face.rev .cf-img { transform: rotate(180deg); }
 .card-face .cf-sym { font-size: 1.6em; line-height: 1.2; }
 .card-face .cf-name { font-size: .84em; font-weight: 700; margin-top: 4px; }
 /* 자리 이름과 '역' 배지는 같은 줄에 두되, 좁은 카드에서는 배지가 아래 줄로 내려가 겹치지 않는다 */

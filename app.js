@@ -1001,6 +1001,13 @@
     }
   }
 
+  // 카드 앞면 그림 — 1910년 라이더-웨이트-스미스(Pamela-A) 스캔. 저작권 만료(퍼블릭 도메인).
+  // 한 파일 미리보기에서는 build.py 가 window.__TAROT_CARD_IMAGES__ 에 data: 로 넣어 준다.
+  function cardImage(card) {
+    const map = window.__TAROT_CARD_IMAGES__;
+    return (map && map[card.id]) || ('assets/tarot/' + card.id + '.webp');
+  }
+
   function renderPicked(st) {
     const box = st.mode === 'tarot' ? $('#tarotPicked') : $('#mixedPicked');
     box.innerHTML = st.picked.map((card, i) => {
@@ -1009,7 +1016,7 @@
       const pos = (st.spreadView || st.spread).positions[i];
       return `<div class="card-face ${v.reversed ? 'rev' : ''}">
         <div class="cf-pos"><span class="cf-pos-name">${esc(pos.name)}</span>${v.reversed ? '<span class="cf-rev">역</span>' : ''}</div>
-        <div class="cf-sym">${v.symbol}</div>
+        <img class="cf-img" src="${cardImage(card)}" alt="${esc(card.name)}${v.reversed ? ' 역방향' : ''}" loading="lazy" decoding="async">
         <div class="cf-name">${esc(card.name)}</div>
         <div class="cf-key">${esc(v.keywords.split(',').slice(0, 2).join(' · '))}</div>
       </div>`;
