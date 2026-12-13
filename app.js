@@ -704,18 +704,40 @@
   }
 
   function needsPair(kind) { return kind === 'love' || kind === 'family' || kind === 'business'; }
+  // 재회 상담은 내 사주 한 명으로도 풀리고, 상대 생년월일을 알면 한 명 더 넣어 함께 본다.
+  function canAddPerson(kind) { return needsPair(kind) || kind === 'reunion'; }
   function minPeople(kind) { return needsPair(kind) ? 2 : 1; }
+  function maxPeople(kind) { return kind === 'family' ? 4 : 2; }
+
+  /** 이 사람 칸에 뭐라도 적어 두었는가 — 1명 메뉴로 돌아올 때 빈 칸만 정리하려고 쓴다 */
+  function personHasData(node) {
+    if (!node) return false;
+    const val = (sel) => { const el = $(sel, node); return el ? String(el.value == null ? '' : el.value).trim() : ''; };
+    if (val('.p-name') || val('.p-date') || val('.p-time')) return true;
+    const sijin = $('.p-sijin', node);
+    if (sijin && sijin.value) return true;
+    const nohour = $('.p-nohour', node);
+    return !!(nohour && nohour.checked);
+  }
+
+  function addHintText(kind) {
+    if (kind === 'family') return '가족 궁합은 4명까지 볼 수 있어요.';
+    if (kind === 'reunion') return '상대 생년월일을 알면 + 사람 더 넣기로 함께 볼 수 있어요.';
+    return '두 사람까지 볼 수 있어요.';
+  }
 
   function syncAddButtons(container, addWrap, kind) {
     const n = peopleIn(container).length;
-    const max = kind === 'family' ? 4 : 2;
-    if (addWrap) addWrap.hidden = !needsPair(kind);
+    const max = maxPeople(kind);
+    if (addWrap) addWrap.hidden = !canAddPerson(kind);
     const btn = $('button', addWrap || document.createElement('div'));
     if (btn) btn.disabled = n >= max;
+    const hint = addWrap ? $('.hint', addWrap) : null;
+    if (hint) hint.textContent = addHintText(kind);
   }
 
   function addPerson(container, addWrap, kind) {
-    const max = kind === 'family' ? 4 : 2;
+    const max = maxPeople(kind);
     if (peopleIn(container).length >= max) { toast('사람은 ' + max + '명까지 넣을 수 있어요.'); return; }
     container.insertAdjacentHTML('beforeend', personHTML(peopleIn(container).length, PERSON_LABELS[peopleIn(container).length]));
     renumber(container);
@@ -727,6 +749,15 @@
     const cur = peopleIn(container).length;
     if (cur < want) {
       for (let i = cur; i < want; i++) addPerson(container, addWrap, kind);
+    } else if (cur > want) {
+      // 1명 메뉴로 돌아오면 비어 있는 여분 칸은 정리한다.
+      // 생년월일·이름 같은 것을 적어 둔 칸은 지우지 않는다(적어 둔 것을 날리지 않기).
+      const nodes = peopleIn(container);
+      for (let i = nodes.length - 1; i >= want; i--) {
+        if (personHasData(nodes[i])) continue;
+        nodes[i].remove();
+      }
+      renumber(container);
     }
     syncAddButtons(container, addWrap, kind);
   }
@@ -803,7 +834,7 @@
     showOverlay('사주를 풀고 있어요…');
     let live = '';
     try {
-      const system = window.Prompts.sajuSystem(st.kind, askMode(), state.settings.brand);
+      const system = window.Prompts.sajuSystem(st.kind, askMode(), state.settings.brand, st.people.length);
       const user = window.Prompts.sajuUser({ brief: st.brief, concern: st.concern, kind: st.kind });
       live = await streamAnswer({
         system, user, maxTokens: st.people.length > 1 ? 3600 : 2600, signal: ctl.signal,
@@ -871,6 +902,7 @@
     const shuffled = window.Tarot.shuffle(window.Tarot.CARDS); // 화면에 깔 카드(78장)
 
     const st = { mode, spread, spreadId, story, question, pathOpts, people, drawn, picked: [], deck: shuffled, answer: '', followups: [] };
+    if (mode === 'mixed') st.kind = $('#mixedKind').value;
     st.spreadView = spreadWithOptions(st);
     if (mode === 'tarot') state.tarot = st; else state.mixed = st;
     state.recordId = null;
@@ -1002,10 +1034,10 @@
           spread: view, drawn: st.drawn, story: st.story, question: st.question,
         });
       } else {
-        st.brief = window.Saju.buildBrief(st.people, 'counsel');
-        system = window.Prompts.mixedSystem('counsel', askMode(), state.settings.brand);
+        st.brief = window.Saju.buildBrief(st.people, st.kind || 'counsel');
+        system = window.Prompts.mixedSystem(st.kind || 'counsel', askMode(), state.settings.brand, st.people.length);
         user = window.Prompts.mixedUser({
-          brief: st.brief, concern: st.story, kind: 'counsel', spread: view, drawn: st.drawn, story: st.story, question: '',
+          brief: st.brief, concern: st.story, kind: st.kind || 'counsel', spread: view, drawn: st.drawn, story: st.story, question: '',
         });
       }
       st.userPrompt = user;
@@ -1133,7 +1165,7 @@
 
   function describeRecord(rec) {
     if (rec.mode === 'tarot') return rec.spreadName || '타로 풀이';
-    return { counsel: '고민 상담', personal: '개인 사주', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너' }[rec.kind] || '사주 풀이';
+    return { counsel: '고민 상담', reunion: '재회 상담', personal: '개인 사주', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너' }[rec.kind] || '사주 풀이';
   }
 
   function recordTitle(rec) {
@@ -1214,6 +1246,7 @@
       $('#sajuKind').value = rec.kind || 'counsel';
       initPeople($('#sajuPeople'), Math.max(1, (rec.people || []).length));
       peopleIn($('#sajuPeople')).forEach((n, i) => fillPerson(n, rec.people[i]));
+      syncAddButtons($('#sajuPeople'), $('#sajuAddWrap'), $('#sajuKind').value);
       $('#sajuConcern').value = rec.concern || '';
       try {
         const analyses = analyzePeople(rec.people);
@@ -1250,6 +1283,7 @@
       $('#mixedKind').value = rec.kind || 'counsel';
       initPeople($('#mixedPeople'), Math.max(1, (rec.people || []).length));
       peopleIn($('#mixedPeople')).forEach((n, i) => fillPerson(n, rec.people[i]));
+      syncAddButtons($('#mixedPeople'), $('#mixedAddWrap'), $('#mixedKind').value);
       $('#mixedConcern').value = rec.concern || '';
       const spread = Object.values(window.Tarot.SPREADS).find((s) => s.name === rec.spreadName) || window.Tarot.SPREADS.three;
       $('#mixedSpread').value = spread.id;
@@ -2599,11 +2633,16 @@
       if (!del) return;
       const person = del.closest('.person');
       const box = person.parentElement;
-      if (peopleIn(box).length <= 1) return;
+      const kind = box.id === 'sajuPeople' ? $('#sajuKind').value : box.id === 'mixedPeople' ? $('#mixedKind').value : '';
+      const keep = kind ? minPeople(kind) : 1;
+      if (peopleIn(box).length <= keep) {
+        toast(kind && needsPair(kind) ? '이 상담은 두 사람이 필요해요.' : '사람은 한 명은 있어야 해요.');
+        return;
+      }
       person.remove();
       renumber(box);
-      const wrap = box.id === 'sajuPeople' ? $('#sajuAddWrap') : $('#mixedAddWrap');
-      syncAddButtons(box, wrap, box.id === 'sajuPeople' ? $('#sajuKind').value : $('#mixedKind').value);
+      const wrap = box.id === 'sajuPeople' ? $('#sajuAddWrap') : box.id === 'mixedPeople' ? $('#mixedAddWrap') : null;
+      syncAddButtons(box, wrap, kind);
     });
 
     // 시간 모름 체크 시 시간 칸·시진 고르기 모두 잠근다

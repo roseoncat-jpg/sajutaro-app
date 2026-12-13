@@ -889,6 +889,7 @@
   const KIND_LABEL = {
     personal: '개인 사주·운세',
     counsel: '개인 고민 상담',
+    reunion: '재회 상담',
     love: '애정 궁합 (연인·부부)',
     family: '가족 궁합',
     business: '사업 파트너 궁합',

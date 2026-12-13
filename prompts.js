@@ -166,6 +166,28 @@
 - 전체 800~1,300자.
 `.trim();
 
+  /* ─────────────── 사람 한 명만 들어왔을 때 ───────────────
+     상대 생년월일을 모른 채 "새 인연 시기" "재회" 를 묻는 일이 가장 많다.
+     자료가 한 사람분뿐이어도 그 자리에서 끝까지 답하게 한다. */
+  const 한사람 = `
+## 사람이 한 명일 때 (상대 사주가 자료에 없을 때)
+- 상대의 생년월일을 모른다고 풀이를 미루거나 "상대방 사주를 먼저 넣어 주세요"라고 되묻지 않는다. 자료에 있는 이 사람의 사주만으로 끝까지 답한다.
+- 새 인연·재회·연락 시기를 물으면 이 사람의 배우자성(일간에서 본 정재·편재·정관·편관)과 지금 대운·올해와 내년 세운·앞으로 12달 월운, 원국의 합·충으로 흐름과 때를 짚는다. 배우자성은 "나를 바르게 잡아 주는 사람의 자리(정관)"처럼 쉬운 말로 풀어 쓴다.
+- 상대의 마음이나 생각을 단정하지 않는다. "그 사람이 이렇다"가 아니라 "이 사람이 이렇게 움직이면 흐름이 이렇게 열린다"로 말한다.
+- 자료에 없는 상대의 간지·대운을 지어내지 않는다. 상대가 궁금하다고 해서 없는 사주를 만들어 보지 않는다.
+`.trim();
+
+  const 재회 = `
+## 재회 상담에서 더 지킬 것
+- 재회를 묻는 내담자의 마음을 먼저 다독인다. "아직 마음이 남아 있는 것 같아요"처럼 지금 마음을 짚고 시작한다.
+- 상대 사주가 자료에 없으면 이 사람의 사주만으로 재회 흐름을 본다. 배우자성(정관·편관·정재·편재)이 지금 대운·세운에서 어떻게 움직이는지, 원국의 합·충이 관계를 붙잡는지 흩어지게 하는지, 앞으로 12달 월운 가운데 연락이 닿기 쉬운 달과 조심할 달을 양력 연·월로 짚는다.
+- 상대 사주가 없다는 것으로 거절하거나 풀이를 비우지 않는다. 그 사실은 한 번만 담백하게 밝히고 이 사람 쪽 흐름으로 끝까지 답한다. (예: "상대분 사주는 없어서 그분 속마음까지는 못 짚고, ○○님 흐름으로 봤어요")
+- "된다·안 된다"를 보장하지 않는다. 지금 흐름에서 무엇이 걸려 있는지, 연락과 만남에서 무엇을 먼저 놓아야 하는지, 언제 움직이는 게 편한지를 말한다.
+- 연락은 "먼저 한 번 안부를 전해 보세요"처럼 구체적인 행동 하나를 주되, 상대를 몰래 확인하거나 찾아가거나 연락을 반복하는 방법은 권하지 않는다.
+- 상대 사주가 함께 있으면 두 사람의 합·충과 각자의 배우자성으로 재회 흐름을 보고, 누가 먼저 움직일 때 편한지, 다시 이어질 때 되풀이될 문제가 무엇인지 짚는다.
+- 타로 카드가 함께 있으면(사주+타로 통합) 카드가 비추는 지금의 마음과 사주가 말하는 때를 겹쳐 연락·만남의 순서를 정해 준다.
+`.trim();
+
   const 궁합추가 = `
 ## 궁합 상담에서 더 지킬 것
 - 두 사람(또는 여러 사람)의 끌림·부딪힘·서로 채워 주는 것을 구체적으로 말한다. 누가 어떤 역할을 하면 편한지도.
@@ -184,14 +206,22 @@
 
   /* ─────────────────────── 사주 프롬프트 ─────────────────────── */
   // answerMode: 'chat'(기본, 채팅에 붙여 넣는 글) | 'phone'(전화로 말하듯 풍성하게)
-  function sajuSystem(kind, answerMode, brand) {
+  function sajuSystem(kind, answerMode, brand, peopleCount) {
+    const many = (peopleCount || 0) > 1;
     const parts = [persona(brand), 기본, 사주명식근거, answerMode === 'phone' ? 사주형식 : 채팅형식];
-    if (kind && kind !== 'personal' && kind !== 'counsel') parts.push(궁합추가);
+    if (kind === 'reunion') {
+      parts.push(한사람, 재회);
+      if (many) parts.push(궁합추가);
+    } else if (kind && kind !== 'personal' && kind !== 'counsel') {
+      parts.push(궁합추가);
+    } else {
+      parts.push(한사람);
+    }
     return parts.filter(Boolean).join('\n\n');
   }
 
   function sajuUser({ brief, concern, kind }) {
-    const kinds = { personal: '개인 사주·운세', counsel: '개인 고민 상담', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너 궁합' };
+    const kinds = { personal: '개인 사주·운세', counsel: '개인 고민 상담', reunion: '재회 상담', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너 궁합' };
     return [
       `# 상담 종류: ${kinds[kind] || '사주 상담'}`,
       '',
@@ -247,16 +277,25 @@
   }
 
   /* ─────────────────────── 통합 프롬프트 ─────────────────────── */
-  function mixedSystem(kind, answerMode, brand) {
+  function mixedSystem(kind, answerMode, brand, peopleCount) {
+    const many = (peopleCount || 0) > 1;
     const parts = [persona(brand), 기본, answerMode === 'phone' ? 통합형식 : 통합채팅형식];
-    if (kind && kind !== 'personal' && kind !== 'counsel') parts.push(궁합추가);
+    if (kind === 'reunion') {
+      parts.push(한사람, 재회);
+      if (many) parts.push(궁합추가);
+    } else if (kind && kind !== 'personal' && kind !== 'counsel') {
+      parts.push(궁합추가);
+    } else {
+      parts.push(한사람);
+    }
     return parts.filter(Boolean).join('\n\n');
   }
 
   function mixedUser({ brief, concern, kind, spread, drawn, story, question }) {
     const S = root.Tarot;
     const out = [];
-    out.push(`# 상담 종류: ${kind === 'love' ? '애정 궁합' : kind === 'family' ? '가족 궁합' : kind === 'business' ? '사업 파트너 궁합' : '사주+타로 통합 상담'}`);
+    const kinds = { personal: '개인 사주·운세', counsel: '개인 고민 상담', reunion: '재회 상담', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너 궁합' };
+    out.push(`# 상담 종류: ${kinds[kind] || '사주+타로 통합 상담'}`);
     out.push('');
     out.push('# 내담자의 고민');
     out.push((concern || '').trim() || '(고민을 적지 않았다 — 지금 가장 중요한 주제를 골라 답한다)');
