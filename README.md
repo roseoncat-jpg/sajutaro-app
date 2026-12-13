@@ -1,4 +1,4 @@
-# 사주 · 타로 분석실 (웹앱) — v2.3.4
+# 사주 · 타로 분석실 (웹앱) — v2.3.6
 
 사주 만세력과 타로 78장으로 상담문을 쓰고 **60~80쪽 분석지**까지 만드는 **1인 상담실 웹앱**입니다.
 컴퓨터에서는 넓은 2단 화면으로, 폰에서는 앱처럼(홈 화면에 추가) 쓸 수 있습니다.
@@ -117,8 +117,13 @@ python3 generate_codes.py --check SAJU-TAROT-DEMO
 | Anthropic | console.anthropic.com → API keys | 문장이 차분합니다. |
 | Google Gemini | aistudio.google.com → API 키 | 무료 사용량이 있어 처음 시험하기 좋습니다. |
 
-- **모델**은 기본값(`gpt-6-luna` / `claude-sonnet-5-5` / `gemini-3.8-flash`)을 그대로 쓰시면 됩니다.
+- **모델**은 기본값(`gpt-6-luna` / `claude-sonnet-5-5` / `gemini-4-hydrogen`)을 그대로 쓰시면 됩니다.
   바꾸고 싶으면 목록에서 고르거나 `목록 불러오기` 로 그 계정에서 쓸 수 있는 모델을 받아오세요.
+  **모델마다 API 요금이 크게 다릅니다.** 드롭다운 이름 옆에 등급이 붙어 있습니다.
+  - 저렴·빠름 — `gpt-6-luna` · `claude-haiku-5-5` · `gemini-3.5-flash-lite` (건당 몇 원대)
+  - 균형 — `gpt-6.2-sol` · `claude-sonnet-5-5` · `gemini-3.8-flash` · `gemini-4-hydrogen` (중간)
+  - 고성능·고가 — `gpt-6.3-astra` · `claude-opus-5-5` · `claude-fable-5-2` · `gemini-4-neon` · `gemini-4-carbon`
+    (최고성능이지만 건당 요금이 가장 높습니다. 정말 필요할 때만 고르세요.)
 - **연결 확인** 버튼으로 바로 시험해 볼 수 있습니다.
 - 키가 없어도 **만세력·카드 뜻·기본 풀이**는 볼 수 있습니다. AI 상담문만 나오지 않습니다.
 - 키가 없어도 **추가 질문 칸은 그대로 보입니다.** (미리 보기용) 질문을 적고 보내기를 누르면
@@ -127,8 +132,9 @@ python3 generate_codes.py --check SAJU-TAROT-DEMO
 ### 비용 감각
 
 상담 한 건은 대략 2,000~3,500자 정도를 씁니다. (10장 정밀 상담은 3,500자까지) 제공자와 모델에 따라 다르지만
-한 건에 몇 원~몇십 원 수준이고, Gemini 무료 사용량 안에서 해 보실 수도 있습니다.
-요금은 각 제공자 사이트에서 확인하세요.
+저렴한 모델(Luna · Haiku · Flash-Lite)은 한 건에 몇 원 수준이고, 중간 모델은 몇십 원 안쪽입니다.
+최고성능 모델(Astra · Fable · Carbon)은 같은 질문에도 몇 배에서 수십 배가 나올 수 있으니 필요할 때만 고르세요.
+Gemini 무료 사용량 안에서 해 보실 수도 있습니다. 요금은 각 제공자 사이트에서 확인하세요.
 
 ### 연결이 막힐 때 (중요)
 
@@ -240,7 +246,7 @@ Anthropic(Claude)은 브라우저 직접 호출을 위해 `anthropic-dangerous-d
 | 아이콘 | `icons/` 안의 파일을 같은 이름·크기로 바꿔 주세요 |
 
 `sw.js` 맨 위 `VERSION` 글자를 바꾸면, 이미 설치한 사람에게도 새 파일이 반영됩니다.
-(지금은 `sajutaro-v2.3.4`)
+(지금은 `sajutaro-v2.3.6`)
 
 ---
 

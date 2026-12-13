@@ -79,14 +79,37 @@
     : (state.settings.brand || {});
   if (state.settings.answerMode !== 'phone' && state.settings.answerMode !== 'chat') state.settings.answerMode = 'chat';
 
+  /* 2026-12-13 기준 세 회사 최신 모델 — 값은 API에 보내는 이름 그대로다.
+     옆의 말은 API 요금 등급이다. 고를 때 차이가 바로 보이도록 드롭다운 라벨에도 붙인다. */
   const MODEL_CHOICES = {
-    openai: ['gpt-6-luna', 'gpt-6', 'gpt-5.6-sol', 'gpt-5.5', 'gpt-5'],
-    anthropic: ['claude-sonnet-5-5', 'claude-opus-5', 'claude-haiku-5'],
-    gemini: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'],
+    openai: ['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-5.6-sol'],
+    anthropic: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'],
+    gemini: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'],
+  };
+  const MODEL_NOTE = {
+    'gpt-6-luna': '저렴·빠름',
+    'gpt-6.2-sol': '균형·고품질 · 요금 중간',
+    'gpt-6.3-astra': '최고성능 · 요금 높음',
+    'gpt-5.6-sol': '이전 세대 · 요금 중간',
+    'claude-haiku-5-5': '저렴·빠름',
+    'claude-sonnet-5-5': '기본·균형 · 요금 중간',
+    'claude-opus-5-5': '고성능 · 요금 높음',
+    'claude-fable-5-2': '최고성능 · 요금 가장 높음',
+    'gemini-3.5-flash-lite': '가장 저렴·빠름',
+    'gemini-3.8-flash': '빠름·실속 · 요금 낮음~중간',
+    'gemini-4-hydrogen': '기본·4세대 균형 · 요금 중간',
+    'gemini-4-neon': '고성능 · 요금 높음',
+    'gemini-4-carbon': '최고성능 · 요금 가장 높음',
   };
   const PROVIDER_LABEL = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' };
   const PROVIDER_KEY_HINT = { openai: 'sk-…', anthropic: 'sk-ant-…', gemini: 'AIza…' };
-  const MODEL_DEFAULT = { openai: 'gpt-6-luna', anthropic: 'claude-sonnet-5-5', gemini: 'gemini-3.8-flash' };
+  const MODEL_DEFAULT = { openai: 'gpt-6-luna', anthropic: 'claude-sonnet-5-5', gemini: 'gemini-4-hydrogen' };
+
+  /** 드롭다운에 보이는 이름 — 모델 이름 뒤에 요금 등급을 붙인다 */
+  function modelLabel(model) {
+    const note = MODEL_NOTE[model];
+    return note ? `${model} — ${note}` : model;
+  }
 
   function currentModel() {
     const p = state.settings.provider;
@@ -1341,9 +1364,9 @@
     $('#setKeyState').textContent = key ? `저장된 ${PROVIDER_LABEL[p]} 키: ${maskKey(key)} · 바꾸려면 새로 넣어 주세요.` : `아직 ${PROVIDER_LABEL[p]} 키가 없어요.`;
     const sel = $('#setModel');
     const defaults = MODEL_CHOICES[p] || [];
-    sel.innerHTML = defaults.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+    sel.innerHTML = defaults.map((m) => `<option value="${esc(m)}">${esc(modelLabel(m))}</option>`).join('');
     const cur = state.settings.model[p] || MODEL_DEFAULT[p];
-    if (cur && !defaults.includes(cur)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(cur)}">${esc(cur)} (직접 넣음)</option>`);
+    if (cur && !defaults.includes(cur)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(cur)}">${esc(modelLabel(cur))} (직접 넣음)</option>`);
     sel.value = cur;
     $('#setModelCustom').value = defaults.includes(cur) ? '' : cur;
     $('#setModelCustom').placeholder = `직접 넣기 (기본 ${MODEL_DEFAULT[p]})`;
@@ -2865,7 +2888,7 @@
       if (!ids.length) throw new Error('목록이 비어 있어요.');
       const sel = $('#setModel');
       const cur = state.settings.model[p] || MODEL_DEFAULT[p];
-      sel.innerHTML = ids.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+      sel.innerHTML = ids.map((m) => `<option value="${esc(m)}">${esc(modelLabel(m))}</option>`).join('');
       if (ids.includes(cur)) sel.value = cur;
       box.textContent = `모델 ${ids.length}개를 받아왔어요.`;
     } catch (e) {
