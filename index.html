@@ -726,6 +726,7 @@
         <label for="setKey">API 키 <span class="opt" id="setKeyHint"></span></label>
         <input id="setKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-..." />
         <p class="hint" id="setKeyState"></p>
+        <p class="hint">키 받는 곳 — <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI</a> · <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude</a> · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Gemini</a><br />세 곳 중 하나만 있으면 돼요. 순서는 아래 <b>[API 키는 어디서 받나요?]</b>를 펼쳐 보세요.</p>
       </div>
       <div class="field">
         <label for="setModel">모델</label>
@@ -745,14 +746,40 @@
       </div>
     </fieldset>
 
-    <details class="set-help">
-      <summary>API 키는 어디서 받나요?</summary>
+    <details class="set-help" id="keyGuide">
+      <summary>API 키는 어디서 받나요? — OpenAI · Claude · Gemini 세 곳 안내</summary>
+
+      <h4>1) OpenAI — <code>sk-</code> 로 시작하는 키</h4>
+      <ol>
+        <li><a href="https://platform.openai.com/" target="_blank" rel="noopener noreferrer">platform.openai.com</a> 에 로그인합니다.</li>
+        <li>오른쪽 위 톱니바퀴(Settings) → <b>Billing</b> 에서 카드를 등록하고 크레딧을 채웁니다. (예: 5달러부터 · <b>ChatGPT Plus 구독과는 따로</b> 계산됩니다)</li>
+        <li><b>API keys</b> → <b>+ Create new secret key</b> 를 누르고 이름을 적어 만듭니다.</li>
+        <li>나온 키(<code>sk-…</code>)를 복사해 위 <b>API 키</b> 칸에 붙여넣습니다. 이 창을 닫으면 키를 다시 볼 수 없으니 그때 복사하세요.</li>
+      </ol>
+
+      <h4>2) Claude (Anthropic) — <code>sk-ant-</code> 로 시작하는 키</h4>
+      <ol>
+        <li><a href="https://console.anthropic.com/" target="_blank" rel="noopener noreferrer">console.anthropic.com</a> 에 로그인합니다.</li>
+        <li><b>Settings → Billing</b> 에서 카드를 등록하고 크레딧을 채웁니다. (예: 5달러부터 · <b>클로드 웹 유료 구독과는 따로</b>입니다)</li>
+        <li><b>API keys</b> → <b>Create Key</b> 를 누릅니다.</li>
+        <li>나온 키(<code>sk-ant-…</code>)를 복사해 붙여넣습니다.</li>
+      </ol>
+
+      <h4>3) Gemini (Google) — <code>AIza</code> 로 시작하는 키</h4>
+      <ol>
+        <li><a href="https://aistudio.google.com/" target="_blank" rel="noopener noreferrer">aistudio.google.com</a> 에 구글 계정으로 로그인합니다.</li>
+        <li>왼쪽 <b>Get API key</b> → <b>Create API key</b> 를 누릅니다.</li>
+        <li>나온 키(<code>AIza…</code>)를 복사해 붙여넣습니다. 무료 한도 안에서 먼저 시험해 볼 수 있어요.</li>
+        <li>상담이 많아 무료 한도에 걸리면 Google Cloud에서 결제를 연결하면 됩니다.</li>
+      </ol>
+
+      <h4>붙여넣은 뒤</h4>
       <ul>
-        <li><b>OpenAI</b> — platform.openai.com → API keys → 새 키 만들기. 사용한 만큼만 결제돼요.</li>
-        <li><b>Anthropic</b> — console.anthropic.com → API keys.</li>
-        <li><b>Gemini</b> — aistudio.google.com → API 키. 무료 사용량이 있어요.</li>
-        <li>키는 비밀번호처럼 다뤄 주세요. 남에게 보여 주거나 화면을 캡처해 올리지 마세요.</li>
-        <li>회사·학교 와이파이에서 연결이 막히면 휴대폰 데이터로 바꿔 보세요.</li>
+        <li>제공자를 고르고 키를 넣은 뒤 <b>[연결 확인]</b> 을 누릅니다. <b>“✅ 연결됐어요”</b> 가 나오면 준비 끝이고, 그때 <b>[저장]</b> 을 누르면 됩니다.</li>
+        <li>실패 문구가 나오면 ① 키를 통째로 다시 복사했는지 ② 그 제공자에 크레딧(잔액)이 있는지 ③ 회사·학교 와이파이 차단은 아닌지(휴대폰 데이터로 시험)를 확인하세요.</li>
+        <li>키는 <b>이 기기 브라우저에만</b> 저장되고, 넣은 회사 서버로만 전송됩니다. 이 앱을 만든 사람이나 다른 서버로는 가지 않아요.</li>
+        <li>키는 비밀번호와 같습니다. 남에게 보여 주거나 화면을 캡처해 올리지 마세요. Gemini 무료 티어는 보낸 내용이 Google 제품 개선에 쓰일 수 있으니, 민감한 상담은 유료 티어 키를 쓰세요.</li>
+        <li>키가 없어도 만세력·카드 뜻·기본 풀이는 볼 수 있습니다. AI 상담문만 나오지 않습니다.</li>
       </ul>
     </details>
 

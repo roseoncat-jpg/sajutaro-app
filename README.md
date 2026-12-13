@@ -1,4 +1,4 @@
-# 사주 · 타로 분석실 (웹앱) — v2.3.6
+# 사주 · 타로 분석실 (웹앱) — v2.3.7
 
 사주 만세력과 타로 78장으로 상담문을 쓰고 **60~80쪽 분석지**까지 만드는 **1인 상담실 웹앱**입니다.
 컴퓨터에서는 넓은 2단 화면으로, 폰에서는 앱처럼(홈 화면에 추가) 쓸 수 있습니다.
@@ -111,11 +111,33 @@ python3 generate_codes.py --check SAJU-TAROT-DEMO
 앱 오른쪽 위 **⚙ 설정 → AI 연결**에서 넣습니다. 키는 **그 브라우저에만** 저장되고,
 넣은 제공자의 서버로만 전송됩니다. 이 앱을 만든 사람이나 다른 서버로는 가지 않습니다.
 
-| 제공자 | 키 받는 곳 | 특징 |
-| --- | --- | --- |
-| OpenAI | platform.openai.com → API keys | 가장 무난합니다. 쓴 만큼만 결제. |
-| Anthropic | console.anthropic.com → API keys | 문장이 차분합니다. |
-| Google Gemini | aistudio.google.com → API 키 | 무료 사용량이 있어 처음 시험하기 좋습니다. |
+| 제공자 | 키 받는 곳 | 키 모양 | 특징 |
+| --- | --- | --- | --- |
+| OpenAI | platform.openai.com → API keys | `sk-…` | 가장 무난합니다. 쓴 만큼만 결제. |
+| Anthropic | console.anthropic.com → API keys | `sk-ant-…` | 문장이 차분합니다. |
+| Google Gemini | aistudio.google.com → Get API key | `AIza…` | 무료 한도가 있어 처음 시험하기 좋습니다. |
+
+### 세 곳 발급 순서 (설정 창의 접이식 안내와 같은 내용)
+
+**1) OpenAI — `sk-` 로 시작**
+1. platform.openai.com 로그인
+2. 오른쪽 위 톱니바퀴(Settings) → **Billing** 에서 카드 등록 후 크레딧 충전 (예: 5달러부터 · **ChatGPT Plus 구독과 별도**)
+3. **API keys** → **+ Create new secret key**
+4. 나온 키를 복사해 설정 창에 붙여넣기 (창을 닫으면 다시 볼 수 없음)
+
+**2) Claude (Anthropic) — `sk-ant-` 로 시작**
+1. console.anthropic.com 로그인
+2. **Settings → Billing** 에서 카드 등록·충전 (예: 5달러부터 · **클로드 웹 유료 구독과 별도**)
+3. **API keys** → **Create Key**
+4. 나온 키를 복사해 붙여넣기
+
+**3) Gemini (Google) — `AIza` 로 시작**
+1. aistudio.google.com 에 구글 계정으로 로그인
+2. 왼쪽 **Get API key** → **Create API key**
+3. 나온 키를 복사해 붙여넣기 (무료 한도로 먼저 테스트)
+4. 상담이 많아 한도에 걸리면 Google Cloud에서 결제 연결
+
+붙여넣은 뒤 **[연결 확인]** 을 눌러 "✅ 연결됐어요"가 나오면 **[저장]**. 실패하면 키를 통째로 다시 복사했는지, 그 제공자에 크레딧이 있는지, 회사·학교 와이파이가 막는지(휴대폰 데이터로 시험)를 확인하세요.
 
 - **모델**은 기본값(`gpt-6-luna` / `claude-sonnet-5-5` / `gemini-4-hydrogen`)을 그대로 쓰시면 됩니다.
   바꾸고 싶으면 목록에서 고르거나 `목록 불러오기` 로 그 계정에서 쓸 수 있는 모델을 받아오세요.
@@ -246,7 +268,7 @@ Anthropic(Claude)은 브라우저 직접 호출을 위해 `anthropic-dangerous-d
 | 아이콘 | `icons/` 안의 파일을 같은 이름·크기로 바꿔 주세요 |
 
 `sw.js` 맨 위 `VERSION` 글자를 바꾸면, 이미 설치한 사람에게도 새 파일이 반영됩니다.
-(지금은 `sajutaro-v2.3.6`)
+(지금은 `sajutaro-v2.3.7`)
 
 ---
 
