@@ -102,7 +102,11 @@
     'gemini-4-carbon': '최고성능 · 요금 가장 높음',
   };
   const PROVIDER_LABEL = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' };
-  const PROVIDER_KEY_HINT = { openai: 'sk-…', anthropic: 'sk-ant-…', gemini: 'AIza…' };
+  const PROVIDER_KEY_HINT = { openai: 'sk-…', anthropic: 'sk-ant-…', gemini: 'AIza… 또는 AQ…' };
+  // Gemini 4세대(생각·추론 모델)는 본문을 쓰기 전에 생각 토큰을 먼저 쓴다.
+  // 출력 한도를 작게 주면 생각만 하다 끝나서 text 가 비어 돌아온다(2026-12-13 실제).
+  // 그래서 Gemini 로 보낼 때는 늘 이만큼은 열어 둔다. 한도는 '최대'라서 다 쓰지 않으면 요금도 그만큼만 나간다.
+  const GEMINI_MIN_OUTPUT = 8192;   // 연결 확인·실제 상담 모두 이 아래로 내려가지 않는다
   const MODEL_DEFAULT = { openai: 'gpt-6-luna', anthropic: 'claude-sonnet-5-5', gemini: 'gemini-4-hydrogen' };
 
   /** 드롭다운에 보이는 이름 — 모델 이름 뒤에 요금 등급을 붙인다 */
@@ -609,6 +613,7 @@
 
     let url, headers, body;
     const tokens = maxTokens || 2600;
+    const geminiTokens = Math.max(tokens, GEMINI_MIN_OUTPUT);
     if (provider === 'openai') {
       url = 'https://api.openai.com/v1/chat/completions';
       headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
@@ -637,7 +642,7 @@
       body = {
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: { maxOutputTokens: tokens },
+        generationConfig: { maxOutputTokens: geminiTokens },
       };
     }
 
@@ -657,6 +662,8 @@
     const dec = new TextDecoder();
     let buf = '';
     let got = '';
+    let thought = 0;        // 생각(추론) 조각만 온 양 — 답이 비었을 때 원인을 알려 주려고 센다
+    let finish = '';
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -679,14 +686,35 @@
             if (j.type === 'error' && j.error) throw new Error('AI 오류: ' + (j.error.message || '알 수 없는 오류'));
           } else {
             const cand = j.candidates && j.candidates[0];
-            if (cand && cand.content && cand.content.parts) piece = cand.content.parts.map((p) => p.text || '').join('');
+            if (cand && cand.finishReason) finish = String(cand.finishReason);
+            if (j.promptFeedback && j.promptFeedback.blockReason) {
+              throw new Error('이 내용은 AI 쪽 안전 기준에 걸려 답을 만들지 못했어요. 질문을 조금 바꿔 다시 해 주세요.');
+            }
+            if (cand && cand.content && cand.content.parts) {
+              // 4세대 모델은 { thought: true, text } 조각(생각)과 답 조각이 섞여 온다.
+              // 생각 조각은 답이 아니므로 버린다 — 화면에 속마음이 섞여 나오면 안 된다.
+              piece = '';
+              for (const p of cand.content.parts) {
+                if (!p || typeof p.text !== 'string' || !p.text) continue;
+                if (p.thought === true) { thought += p.text.length; continue; }
+                piece += p.text;
+              }
+            }
             if (j.error) throw new Error('AI 오류: ' + (j.error.message || '알 수 없는 오류'));
           }
           if (piece) { got += piece; onDelta(piece, got); }
         }
       }
     }
-    if (!got.trim()) throw new Error('답이 비어 있어요. 모델 이름과 키를 확인하고 다시 해 보세요.');
+    if (!got.trim()) {
+      if (thought) {
+        throw new Error('모델이 생각(추론)만 하고 답을 쓰지 못했어요. 잠시 뒤 다시 하거나 설정에서 다른 모델을 골라 보세요.');
+      }
+      if (finish === 'MAX_TOKENS') {
+        throw new Error('답을 쓰기 전에 분량 한도에 걸렸어요. 다시 해 보거나 다른 모델을 골라 주세요.');
+      }
+      throw new Error('답이 비어 있어요. 모델 이름과 키를 확인하고 다시 해 보세요.');
+    }
     return got;
   }
 
@@ -837,7 +865,7 @@
       const system = window.Prompts.sajuSystem(st.kind, askMode(), state.settings.brand, st.people.length);
       const user = window.Prompts.sajuUser({ brief: st.brief, concern: st.concern, kind: st.kind });
       live = await streamAnswer({
-        system, user, maxTokens: st.people.length > 1 ? 3600 : 2600, signal: ctl.signal,
+        system, user, maxTokens: 8192, signal: ctl.signal,
         onDelta: (piece, all) => { ans.innerHTML = renderMD(all) + '<span class="caret"></span>'; },
       });
       st.answer = live;
@@ -1044,7 +1072,7 @@
       live = await streamAnswer({
         system, user,
         // 카드가 많으면 지침도 답도 길어서 잘리지 않게 넉넉히 준다
-        maxTokens: deepCards ? 3600 : isTarot ? 1800 : 3000,
+        maxTokens: 8192,
         signal: ctl.signal,
         onDelta: (p, all) => { ans.innerHTML = renderMD(all) + '<span class="caret"></span>'; },
       });
@@ -1138,7 +1166,7 @@
         brief, firstAnswer: st.answer, history: st.followups, question, mode,
       });
       const answer = await streamAnswer({
-        system, user, maxTokens: 1400, signal: ctl.signal,
+        system, user, maxTokens: 8192, signal: ctl.signal,
         onDelta: (p, all) => {
           $('.fu-a', item).innerHTML = renderMD(all) + '<span class="caret"></span>';
           if (stick && nearBottom()) scrollToEnd();
@@ -1429,7 +1457,8 @@
       await streamAnswer({
         system: '너는 연결 확인용 도우미다. 다른 말 없이 "연결됐어요"라고만 답한다.',
         user: '연결 확인',
-        maxTokens: 40,
+        // 예전 40은 Gemini 4세대에서 생각 토큰으로 다 쓰여 답이 비었다. 넉넉히 준다(최소 2048).
+        maxTokens: 2048,
         onDelta: (p, all) => { reply = all; },
       });
       msg.textContent = `✅ 연결됐어요 (${PROVIDER_LABEL[provider]} · ${model})`;
@@ -1744,7 +1773,7 @@
             brand, chapter: ch.label, brief, concern: reportState.data.concern,
           });
           live = await streamAnswer({
-            system, user, maxTokens: 900, signal: ctl.signal,
+            system, user, maxTokens: 8192, signal: ctl.signal,
             onDelta: (piece, all) => {
               if (slot) slot.innerHTML = `<div class="rpt-ai-t">✍️ AI가 더한 해석 — ${esc(ch.label)}</div>` + renderMD(all) + '<span class="caret"></span>';
             },
@@ -1911,7 +1940,7 @@
           const text = await streamAnswer({
             system: window.Promo.system(brand, channelId, tone),
             user: window.Promo.user({ prompt, channelId, angle, link, brand, tone }),
-            maxTokens: 1800, signal: ctl.signal,
+            maxTokens: 8192, signal: ctl.signal,
             onDelta: (piece, all) => { if (card) card.textContent = all; },
           });
           items[i].text = String(text).trim();
