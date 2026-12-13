@@ -34,6 +34,7 @@
     history: 'sjt.history',
     promoPrompts: 'sjt.promoprompts',
     landing: 'sjt.landing',
+    histFold: 'sjt.histfold',
   };
   const store = {
     // 파일 뷰어·사생활 보호 모드에서는 localStorage 자체가 막혀 있을 수 있다.
@@ -53,11 +54,19 @@
       } catch (e) { return fallback; }
     },
     set(key, value) {
-      try { localStorage.setItem(key, JSON.stringify(value)); return true; }
-      catch (e) { console.warn('저장 실패', e); return false; }
+      try { localStorage.setItem(key, JSON.stringify(value)); store.lastError = null; return true; }
+      catch (e) { store.lastError = e; console.warn('저장 실패', e); return false; }
     },
     del(key) { try { localStorage.removeItem(key); } catch (e) {} },
+    lastError: null,
   };
+
+  /** 마지막 저장 실패가 용량 초과(QuotaExceededError)였는지 */
+  function quotaHit() {
+    const e = store.lastError;
+    if (!e) return false;
+    return e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014 || /quota|exceeded/i.test(String(e.message || ''));
+  }
 
   const state = {
     mode: 'saju',
@@ -70,6 +79,9 @@
     report: null,
     stream: null,
     recordId: null,
+    reportRecordId: null,
+    promoRecordId: null,
+    landingRecordId: null,
   };
   // 이전 버전 설정과 섞여도 안전하게
   if (!state.settings.model || typeof state.settings.model !== 'object') state.settings.model = {};
@@ -1205,15 +1217,59 @@
     }
   }
 
-  /* ────────────────────────── 기록 ────────────────────────── */
-  function records() { return store.get(K.history, []); }
+  /* ────────────────────────── 기록 ──────────────────────────
+     상담 3종(사주·타로·통합)에 더해 분석지·홍보 글·랜딩페이지도 같은 기록에 남긴다.
+     상담 3종의 저장 모양은 예전 그대로라 v2.3.13 이하에서 저장한 기록도 그대로 열린다. */
+  const RECORD_MODES = ['saju', 'tarot', 'mixed', 'report', 'promo', 'landing'];
+  const MODE_BADGE = {
+    saju: '🌗 사주', tarot: '🎴 타로', mixed: '✨ 사주+타로',
+    report: '📜 분석지', promo: '📣 홍보 글', landing: '🌐 랜딩',
+  };
+  const HIST_MAX = 60;                              // 기록은 60건까지
+  const HIST_CHARS_MAX = 3200000;                  // localStorage(약 5MB)를 다른 키와 나눠 쓴다
+  let lastRecordSaveOk = true;                     // 마지막 기록 저장이 실제로 되었는지 (용량 초과 안내용)
+
+  function records() {
+    const list = store.get(K.history, []);
+    return Array.isArray(list) ? list.filter((r) => r && typeof r === 'object') : [];
+  }
 
   function describeRecord(rec) {
+    if (!rec) return '';
+    if (rec.mode === 'report') {
+      const t = topicMeta(rec.topic);
+      const who = (rec.people || []).map((p) => p.name || '내담자').join(' · ');
+      return [t.name, who].filter(Boolean).join(' · ') || '분석지';
+    }
+    if (rec.mode === 'promo') {
+      const ch = window.Promo ? window.Promo.channelOf(rec.channel) : null;
+      return [ch ? ch.short : '홍보 글', rec.toneName || ''].filter(Boolean).join(' · ');
+    }
+    if (rec.mode === 'landing') {
+      const c = window.Landing ? window.Landing.contactOf(rec.contact) : null;
+      return [rec.brandName || '', c ? c.name : ''].filter(Boolean).join(' · ') || '랜딩페이지';
+    }
     if (rec.mode === 'tarot') return rec.spreadName || '타로 풀이';
     return { counsel: '고민 상담', reunion: '재회 상담', personal: '개인 사주', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너' }[rec.kind] || '사주 풀이';
   }
 
   function recordTitle(rec) {
+    if (rec.mode === 'report') {
+      const t = topicMeta(rec.topic);
+      const who = (rec.people || []).map((p) => p.name || '내담자').join(' · ');
+      return `${who || '내담자'} — ${t.name} 분석지`;
+    }
+    if (rec.mode === 'promo') {
+      const ch = window.Promo ? window.Promo.channelOf(rec.channel) : null;
+      const ask = String(rec.prompt || '').replace(/\s+/g, ' ').trim();
+      const head = `${ch ? ch.short : '홍보 글'} · ${(rec.items || []).length || 0}안`;
+      return ask ? `${head} · ${ask.slice(0, 24)}${ask.length > 24 ? '…' : ''}` : head;
+    }
+    if (rec.mode === 'landing') {
+      const line = String(rec.headline || '').replace(/\s+/g, ' ').trim();
+      const head = `${rec.brandName || '내 상담실'} 랜딩페이지`;
+      return line ? `${head} · ${line.slice(0, 24)}${line.length > 24 ? '…' : ''}` : head;
+    }
     if (rec.mode === 'tarot') {
       const story = (rec.concern || '').replace(/\s+/g, ' ').trim();
       const spread = rec.spreadName || '타로 풀이';
@@ -1224,11 +1280,59 @@
     return `${names} — ${describeRecord(rec)}`;
   }
 
+  /** 목록에 두 줄로 보이는 미리보기 — 모드마다 보여 줄 글이 다르다 */
+  function recordPreview(rec) {
+    const clean = (s) => String(s || '').replace(/[#*]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (rec.mode === 'promo') {
+      const first = (rec.items || [])[0];
+      return clean(first ? first.text : '') || clean(rec.summary) || '홍보 글';
+    }
+    if (rec.mode === 'report') {
+      const ai = Object.keys(rec.ai || {}).map((k) => rec.ai[k] && rec.ai[k].text).filter(Boolean);
+      const head = clean(rec.summary);
+      const body = clean(ai.join(' '));
+      return [head, body].filter(Boolean).join(' — ').slice(0, 160) || '분석지';
+    }
+    if (rec.mode === 'landing') {
+      return clean([rec.headline, rec.sub].filter(Boolean).join(' ')) || clean(rec.summary) || '랜딩페이지';
+    }
+    return clean(rec.answer).slice(0, 160);
+  }
+
+  /** 검색에 걸리는 글 — 만들 때 쓴 요청·본문까지 함께 본다 */
+  function recordSearchText(rec) {
+    const extra = rec.mode === 'promo' ? (rec.items || []).map((x) => x.text).join(' ') :
+      rec.mode === 'report' ? Object.keys(rec.ai || {}).map((k) => rec.ai[k] && rec.ai[k].text).join(' ') :
+      rec.mode === 'landing' ? [rec.headline, rec.sub, rec.summary].join(' ') : '';
+    return [recordTitle(rec), rec.concern, rec.answer, rec.summary, extra, rec.prompt].filter(Boolean).join(' ').toLowerCase();
+  }
+
+  function estimateChars(v) {
+    try { return JSON.stringify(v === undefined ? null : v).length; } catch (e) { return Infinity; }
+  }
+
+  /** 기록을 저장한다 — 개수·용량을 넘으면 오래된 것을 남기고, 정말 안 되면 사용자에게 알린다 */
+  function persistRecords(list) {
+    while (list.length > HIST_MAX) list.pop();
+    let guard = 0;
+    while (list.length > 1 && estimateChars(list) > HIST_CHARS_MAX && guard++ < HIST_MAX) list.pop();
+    if (store.set(K.history, list)) { lastRecordSaveOk = true; return true; }
+    // 한도에 닿았을 때 — 절반을 정리하고 한 번 더 (예전과 같은 안전장치)
+    list.splice(Math.max(1, Math.floor(list.length / 2)));
+    const ok = store.set(K.history, list);
+    lastRecordSaveOk = ok;
+    if (ok) toast('기록이 많아 오래된 것을 정리했어요.');
+    else toast(quotaHit()
+      ? '저장 공간이 꽉 찼어요. 필요 없는 옛 기록을 지우거나 [⬇ 백업 내보내기]로 파일을 받아 두신 뒤 지워 주세요.'
+      : '기록을 저장하지 못했어요. 잠시 뒤 한 번 더 해 주세요.', 6200);
+    return ok;
+  }
+
   async function saveRecord(mode) {
     const st = mode === 'saju' ? state.saju : mode === 'tarot' ? state.tarot : state.mixed;
     if (!st || !st.answer) return;
     const list = records();
-    let rec = state.recordId ? list.find((r) => r.id === state.recordId) : null;
+    let rec = state.recordId ? list.find((r) => r.id === state.recordId && r.mode === mode) : null;
     const now = new Date();
     const payload = {
       id: rec ? rec.id : uid(),
@@ -1248,45 +1352,103 @@
     if (rec) Object.assign(rec, payload);
     else { list.unshift(payload); rec = payload; }
     state.recordId = rec.id;
-    // 60개까지만 (오래된 것부터 정리)
-    while (list.length > 60) list.pop();
-    if (!store.set(K.history, list)) {
-      list.splice(50);
-      store.set(K.history, list);
-      toast('기록이 많아 오래된 것을 정리했어요.');
+    persistRecords(list);
+  }
+
+  /** 같은 내용이면 새로 쌓지 않고 그 기록만 새로 고친다 (용량·중복 방지) */
+  function upsertRecord(payload) {
+    const list = records();
+    const prev = list.find((r) => r.mode === payload.mode && r.fp && r.fp === payload.fp);
+    const now = new Date().toISOString();
+    let rec;
+    if (prev) {
+      rec = Object.assign(prev, payload, { id: prev.id, at: prev.at, updated: now });
+      list.splice(list.indexOf(prev), 1);
+      list.unshift(rec);
+    } else {
+      rec = Object.assign({ id: uid(), at: now, updated: now }, payload);
+      list.unshift(rec);
     }
+    persistRecords(list);
+    return rec;
+  }
+
+  /** 기록을 종류별로 묶어 보여 준다 — 목록이 길어져도 접어 둘 수 있게 */
+  const HIST_GROUPS = [
+    { id: 'counsel', title: '사주·타로 상담', icon: '🌗', modes: ['saju', 'tarot', 'mixed'], note: '풀이·추가 질문' },
+    { id: 'report', title: '68쪽 분석지', icon: '📜', modes: ['report'], note: '명식·AI 해석' },
+    { id: 'promo', title: '홍보 글·랜딩페이지', icon: '📣', modes: ['promo', 'landing'], note: '본문·페이지 구성' },
+  ];
+
+  function foldedGroups() {
+    const v = store.get(K.histFold, {});
+    return v && typeof v === 'object' ? v : {};
+  }
+  function setGroupFold(id, folded) {
+    const v = foldedGroups();
+    v[id] = !!folded;
+    store.set(K.histFold, v);
   }
 
   function renderHistory() {
     const box = $('#histList');
     const q = ($('#histSearch').value || '').trim().toLowerCase();
-    const list = records().filter((r) => {
-      if (!q) return true;
-      return [recordTitle(r), r.concern, r.answer].filter(Boolean).join(' ').toLowerCase().includes(q);
-    });
+    const all = records();
+    const list = all.filter((r) => (!q ? true : recordSearchText(r).includes(q)));
     if (!list.length) {
-      box.innerHTML = '<p class="empty-sub" style="text-align:center;padding:24px 0">아직 저장된 상담이 없어요. 풀이를 받으면 자동으로 저장돼요.</p>';
+      box.innerHTML = `<p class="empty-sub" style="text-align:center;padding:24px 0">${q
+        ? '찾는 기록이 없어요. 다른 말로 한 번 더 찾아보세요.'
+        : '아직 저장된 기록이 없어요. 상담 풀이·분석지·홍보 글·랜딩페이지를 만들면 자동으로 저장돼요.'}</p>`;
     } else {
-      box.innerHTML = list.map((r) => {
+      const fold = foldedGroups();
+      const itemHTML = (r) => {
         const d = new Date(r.at);
         const when = `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-        const preview = (r.answer || '').replace(/[#*]/g, '').slice(0, 120);
-        return `<div class="hist-item" data-id="${r.id}">
-          <div class="hist-top"><span>${when}</span><span class="chip">${esc(describeRecord(r))}</span>
+        const mode = RECORD_MODES.includes(r.mode) ? r.mode : 'saju';
+        return `<div class="hist-item" data-id="${r.id}" data-mode="${esc(mode)}">
+          <div class="hist-top"><span class="chip mode-badge mb-${esc(mode)}">${esc(MODE_BADGE[mode] || '상담')}</span><span>${when}</span><span class="chip">${esc(describeRecord(r))}</span>
             <button class="hist-del" data-del="${r.id}" title="지우기">✕</button></div>
           <div class="hist-title">${esc(recordTitle(r))}</div>
-          <div class="hist-preview">${esc(preview)}</div>
+          <div class="hist-preview">${esc(recordPreview(r))}</div>
         </div>`;
+      };
+      // 검색 중에는 찾은 것이 바로 보이도록 모두 펼친다
+      box.innerHTML = HIST_GROUPS.map((g) => {
+        const items = list.filter((r) => g.modes.includes(RECORD_MODES.includes(r.mode) ? r.mode : 'saju'));
+        if (!items.length) return '';
+        const isFolded = !q && !!fold[g.id];
+        return `<section class="hist-group" data-group="${g.id}">
+          <button type="button" class="hist-group-head" data-group-toggle="${g.id}" aria-expanded="${!isFolded}">
+            <span class="hg-ico" aria-hidden="true">${g.icon}</span>
+            <span class="hg-title">${esc(g.title)}</span>
+            <span class="hg-note">${esc(g.note)}</span>
+            <span class="hg-count">${items.length}</span>
+            <span class="hg-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="hist-group-body" id="histGroup-${g.id}"${isFolded ? ' hidden' : ''}>
+            ${items.map(itemHTML).join('')}
+          </div>
+        </section>`;
       }).join('');
     }
-    $('#histNote').textContent = `이 기기에 ${records().length}건이 저장돼 있어요. 백업 파일로 다른 기기에 옮길 수 있습니다.`;
+    const total = all.length;
+    const kb = Math.max(1, Math.round(estimateChars(all) / 1024));
+    $('#histNote').textContent = q
+      ? `${list.length}건을 찾았어요. (이 기기에 ${total}건 저장)`
+      : `이 기기에 ${total}건(약 ${kb}KB)이 저장돼 있어요. 기록은 최대 ${HIST_MAX}건까지 보관하고, 브라우저 저장 공간이 차면 오래된 것부터 정리해요. 오래 두고 볼 기록은 [⬇ 백업 내보내기]로 파일로 받아 두세요.`;
   }
 
   function openRecord(id) {
     const rec = records().find((r) => r.id === id);
     if (!rec) return;
-    state.recordId = rec.id;
-    if (rec.mode === 'saju') {
+    const mode = RECORD_MODES.includes(rec.mode) ? rec.mode : 'saju';
+    if (!canUse(mode)) { toast('이 기록은 지금 이용권에서 열 수 없어요.'); return; }
+    // 상담 3종만 recordId 를 공유한다 — 분석지·홍보 글·랜딩 기록을 열어 둔 채 상담을 저장해도 덮어쓰지 않게
+    state.recordId = (mode === 'saju' || mode === 'tarot' || mode === 'mixed') ? rec.id : null;
+    if (mode === 'report') { openReportRecord(rec); return; }
+    if (mode === 'promo') { openPromoRecord(rec); return; }
+    if (mode === 'landing') { openLandingRecord(rec); return; }
+    if (mode === 'saju') {
       setMode('saju');
       $('#sajuKind').value = rec.kind || 'counsel';
       initPeople($('#sajuPeople'), Math.max(1, (rec.people || []).length));
@@ -1346,6 +1508,79 @@
       renderFollowLog('mixed', rec.followups || []);
       showResult('mixed');
     }
+  }
+
+  /* ── 기록에서 분석지·홍보 글·랜딩페이지 다시 열기 ──
+     분석지·랜딩은 저장된 값에서 다시 만들고(같은 결과), AI가 더한 해석·홍보 글 본문은
+     저장해 둔 글을 그대로 되살린다. 다시 열 때 API를 부르지 않는다. */
+  function openReportRecord(rec) {
+    setMode('report');
+    const people = rec.people || [];
+    if (!people.length) { toast('이 분석지 기록에는 생년월일이 없어요.'); return; }
+    try {
+      const who = people.length > 1 ? 2 : 1;
+      reportState.who = who;
+      $$('#reportWho .seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.who) === who)));
+      initPeople($('#reportPeople'), who);
+      peopleIn($('#reportPeople')).forEach((n, i) => fillPerson(n, people[i]));
+      $('#reportConcern').value = rec.concern || '';
+      setReportTopic(rec.topic || 'comprehensive');
+      const analyses = analyzePeople(people);
+      reportState.data = { analyses, topic: rec.topic || 'comprehensive', concern: rec.concern || '' };
+      reportState.sampleName = (people[0] && people[0].name) || '내담자';
+      reportState.aiTexts = {};
+      for (const ch of REPORT_AI_CHAPTERS) {
+        const saved = rec.ai && rec.ai[ch.key];
+        if (saved && saved.text) reportState.aiTexts[ch.key] = saved.text;
+      }
+      renderReport();
+      const n = restoreReportAI(reportState.aiTexts);
+      reportState.aiDone = n > 0;
+      $('#reportAIProgress').textContent = n
+        ? `✨ AI 해석 ${n}/${REPORT_AI_CHAPTERS.length}장을 기록에서 되살렸어요${rec.count && rec.count !== reportState.rep.count ? ` (기록 당시 ${rec.count}쪽)` : ''} · 총 ${reportState.rep.count}쪽`
+        : `기록에서 분석지를 열었어요 · 총 ${reportState.rep.count}쪽`;
+      state.reportRecordId = rec.id;
+      showResult('report');
+      toast('기록에서 분석지를 열었어요. 바로 복사·PDF 저장하실 수 있어요.');
+    } catch (e) {
+      toast('기록을 여는 중 문제가 생겼어요: ' + (e.message || '생년월일을 확인해 주세요.'));
+    }
+  }
+
+  function openPromoRecord(rec) {
+    setMode('promo');
+    const items = (rec.items || []).filter((x) => x && x.text);
+    if (!items.length) { toast('이 홍보 글 기록에는 본문이 없어요.'); return; }
+    $('#promoPrompt').value = rec.prompt || '';
+    $('#promoLink').value = rec.link || '';
+    $('#promoChannel').value = (window.Promo.channelOf(rec.channel) || {}).id || 'thread';
+    syncPromoChannel();                       // 채널에 맞는 기본 말투로 먼저 맞춘 뒤
+    setPromoTone(rec.tone || window.Promo.defaultTone($('#promoChannel').value));
+    setPromoCount(items.length);
+    const ch = window.Promo.channelOf(rec.channel || 'thread');
+    const toneLabel = window.Promo.toneName(promoState.tone);
+    renderPromoCards(items.map((x) => ({ title: x.title || '', text: x.text, demo: !!x.demo })),
+      `기록에서 되살렸어요(${ch.name} · ${toneLabel}). 그대로 복사해 쓰세요. 다시 만들지 않아도 됩니다.`);
+    state.promoRecordId = rec.id;
+    toast('기록에서 홍보 글을 열었어요. 바로 복사하실 수 있어요.');
+  }
+
+  function openLandingRecord(rec) {
+    setMode('landing');
+    const cur = window.Landing.normalize(store.get(K.landing, null) || {}, landingBrand());
+    const spec = Object.assign({}, rec.spec || {});
+    // 대표 사진(data:image)은 기록에 담지 않는다 — 이 기기에 저장된 사진을 그대로 이어 쓴다
+    spec.heroImg = rec.heroMine ? (cur.heroImg || '') : '';
+    if (!spec.headline && rec.headline) spec.headline = rec.headline;
+    if (!spec.sub && rec.sub) spec.sub = rec.sub;
+    if (!spec.link && rec.link) spec.link = rec.link;
+    if (!Array.isArray(spec.products) && Array.isArray(rec.products) && rec.products.length) spec.products = rec.products;
+    landingState.spec = window.Landing.normalize(spec, landingBrand());
+    store.set(K.landing, landingState.spec);
+    syncLandingForm();
+    paintLandingPreview();
+    state.landingRecordId = rec.id;
+    toast('기록에서 랜딩페이지를 열었어요. 미리보기를 보고 HTML로 저장하세요.');
   }
 
   function renderFollowLog(mode, list) {
@@ -1410,12 +1645,15 @@
       const list = records();
       let added = 0;
       for (const r of incoming) {
-        if (!r || !r.answer) continue;
+        // 상담 3종은 풀이(answer), 분석지·홍보 글·랜딩은 자기 모양으로 들어 있다
+        if (!r || typeof r !== 'object' || !r.mode) continue;
+        if (r.mode !== 'report' && r.mode !== 'promo' && r.mode !== 'landing' && !r.answer) continue;
         if (list.some((x) => x.id === r.id)) continue;
         list.push(r); added++;
       }
       list.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-      store.set(K.history, list.slice(0, 120));
+      list.splice(HIST_MAX);
+      persistRecords(list);
       renderHistory();
       toast(`${added}건을 가져왔어요.`);
     } catch (e) {
@@ -1502,7 +1740,7 @@
   }
 
   /* ────────────────────────── 분석지 (60~80쪽) ────────────────────────── */
-  const reportState = { who: 1, rep: null, data: null, aiBusy: false, aiDone: false };
+  const reportState = { who: 1, rep: null, data: null, aiBusy: false, aiDone: false, aiTexts: {} };
   const TOPIC_IDS = ['comprehensive', 'money', 'love', 'work', 'health', 'people'];
 
   function topicMeta(id) {
@@ -1710,10 +1948,12 @@
     try { analyses = analyzePeople(got.people); } catch (e) { toast(e.message || '생년월일을 확인해 주세요.'); return; }
     reportState.data = { analyses, topic: $('#reportTopic').value || 'comprehensive', concern: $('#reportConcern').value.trim() };
     reportState.aiDone = false;
+    reportState.aiTexts = {};
     const first = (got.people[0] && got.people[0].name) || '내담자';
     reportState.sampleName = first;
     renderReport();
     showResult('report');
+    saveReportRecord();      // 만든 즉시 기록에 남긴다 (닫아도 다시 열 수 있게)
     if (window.innerWidth < 981) $('#view-report').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -1763,6 +2003,65 @@
     { key: 'people', label: '대인관계', page: '대인관계 — 누가 나를 돕고 누가 나를 지치게 하는가' },
   ];
 
+  /* ───────────── 분석지 기록 (명식·주제·AI 해석까지) ───────────── */
+  function reportFingerprint(people, topic, concern) {
+    const key = (x) => [x.name, x.year, x.month, x.day, x.hour, x.minute, x.gender, x.calendar, x.hourUnknown ? '?' : '', x.leap ? 'l' : ''].join('.');
+    return [people.map(key).join('|'), topic, String(concern || '').trim()].join('::');
+  }
+
+  /** 지금 분석지를 기록에 남긴다 — 같은 명식·주제·고민이면 그 기록만 새로 고친다 */
+  function saveReportRecord(opts) {
+    if (!reportState.data || !reportState.rep) return null;
+    const analyses = reportState.data.analyses || [];
+    const people = analyses.map((a) => a.input || (a.r && a.r.input) || {});
+    if (!people.length) return null;
+    const topic = reportState.data.topic || 'comprehensive';
+    const t = topicMeta(topic);
+    const ai = {};
+    for (const ch of REPORT_AI_CHAPTERS) {
+      const text = reportState.aiTexts[ch.key];
+      if (text) ai[ch.key] = { label: ch.label, text };
+    }
+    const aiCount = Object.keys(ai).length;
+    const names = people.map((p) => p.name || '내담자').join(' · ');
+    const payload = {
+      mode: 'report',
+      fp: reportFingerprint(people, topic, reportState.data.concern),
+      topic,
+      topicName: t.name,
+      who: people.length > 1 ? 2 : 1,
+      people,
+      concern: reportState.data.concern || '',
+      pillars: analyses.map((a) => `${a.name || '내담자'} ${window.Report.pillarsLine(a)}`).join(' / '),
+      count: reportState.rep.count,
+      ai,
+      aiCount,
+      summary: `${names} · ${t.name} 분석지 · ${reportState.rep.count}쪽${aiCount ? ` · AI 해석 ${aiCount}장` : ''}`,
+    };
+    const rec = upsertRecord(payload);
+    state.reportRecordId = rec ? rec.id : null;
+    if (opts && opts.toast && lastRecordSaveOk) toast(`분석지를 기록에 저장했어요 — ${payload.summary}`);
+    return rec;
+  }
+
+  /** 기록에서 연 분석지에 AI 해석을 그대로 다시 붙인다 (API를 부르지 않는다) */
+  function restoreReportAI(texts) {
+    const box = $('#reportPages');
+    if (!box) return 0;
+    let n = 0;
+    for (const ch of REPORT_AI_CHAPTERS) {
+      const text = texts && texts[ch.key];
+      if (!text) continue;
+      const slot = $(`.rpt-ai-slot[data-ai="${ch.key}"]`, box);
+      if (!slot) continue;
+      slot.innerHTML = `<div class="rpt-ai-t">✍️ AI가 더한 해석 — ${esc(ch.label)}</div>` + renderMD(text);
+      n++;
+    }
+    if (n) window.Report.fit(box);
+    return n;
+  }
+
+
   async function deepenReport() {
     if (!reportState.rep) { toast('먼저 분석지를 만들어 주세요.'); return; }
     if (reportState.aiBusy) { toast('지금 AI가 쓰고 있어요. 조금 기다려 주세요.'); return; }
@@ -1796,6 +2095,7 @@
             },
           });
           if (slot) slot.innerHTML = `<div class="rpt-ai-t">✍️ AI가 더한 해석 — ${esc(ch.label)}</div>` + renderMD(live);
+          reportState.aiTexts[ch.key] = live;
           window.Report.fit($('#reportPages'));
           done++;
         } catch (e) {
@@ -1807,7 +2107,8 @@
       }
       reportState.aiDone = true;
       progress.textContent = `✨ AI 해석 ${done}/${REPORT_AI_CHAPTERS.length}장을 더했어요${failed ? ` (${failed}장 실패)` : ''} · 총 ${reportState.rep.count}쪽`;
-      toast('AI 해석을 분석지에 더했어요.');
+      saveReportRecord();    // AI 깊은 풀이가 끝나면 통째로 기록에 남긴다 (다시 쓰면 API 요금이 또 나간다)
+      toast('AI 해석을 분석지에 더했어요. 기록에도 저장했어요.');
     } finally {
       reportState.aiBusy = false;
       $('#reportAI').disabled = false;
@@ -1937,6 +2238,7 @@
     if (!hasKey()) {
       const items = window.Promo.demo({ brand, prompt, channelId, count, link, tone });
       renderPromoCards(items, `데모 문구예요(${toneLabel}). 설정에서 AI 키를 넣으면 내 프롬프트에 맞춰 새로 씁니다. (${ch.name} · ${toneLabel})`);
+      savePromoRecord();       // 쓴 글이든 데모든 복사할 본문이면 기록에 남긴다
       return;
     }
 
@@ -1972,7 +2274,8 @@
         promoState.list = items;
       }
       $('#promoNote').textContent = `${ch.name} · ${toneLabel} · ${okCount}/${items.length}안을 썼어요. 마음에 드는 안을 복사해 쓰세요.`;
-      toast('홍보 글을 만들었어요.');
+      savePromoRecord();       // 만든 글은 기록에 남긴다 (나중에 다시 열어 바로 복사)
+      toast('홍보 글을 만들었어요. 기록에도 저장했어요.');
     } finally {
       promoState.busy = false;
       $('#promoGo').disabled = false;
@@ -1983,6 +2286,38 @@
     const text = promoState.list.filter((x) => x.text).map((x, i) => `[${x.title || `${i + 1}안`}]\n${x.text}`).join('\n\n———\n\n');
     if (!text) { toast('복사할 글이 없어요.'); return; }
     copyText(text, '홍보 글 전체를 복사했어요.');
+  }
+
+  /* ───────────── 홍보 글 기록 (채널·주제·말투·본문) ───────────── */
+  function promoFingerprint(p) {
+    return [p.channel, p.tone, String(p.prompt || '').trim(), String(p.link || '').trim(),
+      (p.items || []).map((x) => `${x.title || ''}~${x.text || ''}`).join('|')].join('::');
+  }
+
+  function savePromoRecord(opts) {
+    const items = (promoState.list || []).filter((x) => x && x.text);
+    if (!items.length) return null;
+    const channelId = $('#promoChannel') ? $('#promoChannel').value : 'thread';
+    const ch = window.Promo.channelOf(channelId);
+    const tone = window.Promo.resolveTone(promoState.tone, channelId);
+    const prompt = ($('#promoPrompt') ? $('#promoPrompt').value : '').trim();
+    const link = ($('#promoLink') ? $('#promoLink').value : '').trim();
+    const payload = {
+      mode: 'promo',
+      fp: promoFingerprint({ channel: ch.id, tone, prompt, link, items }),
+      channel: ch.id,
+      channelName: ch.name,
+      tone,
+      toneName: window.Promo.toneName(tone),
+      prompt,
+      link,
+      items: items.map((x) => ({ title: x.title || '', text: x.text, demo: !!x.demo })),
+      summary: `${ch.short} · ${window.Promo.toneName(tone)} · ${items.length}안`,
+    };
+    const rec = upsertRecord(payload);
+    state.promoRecordId = rec ? rec.id : null;
+    if (opts && opts.toast && lastRecordSaveOk) toast(`홍보 글을 기록에 저장했어요 — ${payload.summary}`);
+    return rec;
   }
 
   /* ────────────────────────── 랜딩페이지 (고객 접수용 1장) ────────────────────────── */
@@ -2201,6 +2536,7 @@
     landingHeroAssets().then((assets) => {
       const html = window.Landing.buildHTML(s, landingBrand(), { assets });
       download(new Blob([html], { type: 'text/html;charset=utf-8' }), 'landing.html');
+      saveLandingRecord();     // 내보낼 만큼 완성된 페이지는 기록에 남긴다
       if (msg) msg.textContent = `landing.html 을 내려받았어요 (${Math.max(1, Math.round(html.length / 1024))}KB). 위 1단계 안내대로 넷리파이에 올리면 주소가 생깁니다.`;
       toast('landing.html 을 내려받았어요. 안내 박스의 1단계를 따라 해 보세요.', 5200);
     }).catch((e) => {
@@ -2209,8 +2545,44 @@
     });
   }
 
-  function openLandingWindow() {
-    /* 창은 누른 그 순간 열어 두고(팝업 차단 방지), 그림을 넣은 뒤에 그 창으로 보낸다 */
+  /* ───────────── 랜딩페이지 기록 (상호·구성·문구) ─────────────
+     대표 사진(data:image)은 기록마다 담으면 용량이 금방 차므로, 지금 쓰는 사진(sjt.landing)을 이어 쓴다. */
+  function landingFingerprint(s) {
+    return [s.heroImg ? 'mine' : s.heroId, s.headline, s.sub, s.contact, s.link,
+      (s.products || []).map((p) => `${p.name}~${p.price}`).join('|'),
+      (s.strengths || []).map((x) => `${x.title}~${x.desc}`).join('|'),
+      (s.reviews || []).map((x) => x.text).join('|'),
+      s.showStrengths ? '1' : '0', s.showReviews ? '1' : '0', s.account].join('::');
+  }
+
+  function saveLandingRecord(opts) {
+    if (!$('#landingHeadline')) return null;
+    const s = landingSpec();
+    const spec = JSON.parse(JSON.stringify(s));
+    spec.heroImg = '';                                   // 사진은 한 벌만 저장한다
+    const brand = landingBrand();
+    const c = window.Landing.contactOf(s.contact);
+    const payload = {
+      mode: 'landing',
+      fp: landingFingerprint(s),
+      brandName: brand.name,
+      contact: s.contact,
+      heroId: s.heroId,
+      heroMine: !!s.heroImg,
+      headline: s.headline,
+      sub: s.sub,
+      link: s.link,
+      products: (s.products || []).map((p) => ({ name: p.name, price: p.price })),
+      spec,
+      summary: `${brand.name} 랜딩페이지 · 상품 ${(s.products || []).length}개 · ${c.name}`,
+    };
+    const rec = upsertRecord(payload);
+    state.landingRecordId = rec ? rec.id : null;
+    if (opts && opts.toast && lastRecordSaveOk) toast('랜딩페이지를 기록에 저장했어요. 기록에서 다시 열면 그대로 복원됩니다.');
+    return rec;
+  }
+
+  function openLandingWindow() {    /* 창은 누른 그 순간 열어 두고(팝업 차단 방지), 그림을 넣은 뒤에 그 창으로 보낸다 */
     const w = window.open('', '_blank');
     if (!w) {
       toast('새 창이 막혔어요. 브라우저의 팝업 차단을 풀고 다시 눌러 주세요.');
@@ -2220,6 +2592,7 @@
       const html = landingHTMLNow({ assets });
       const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
       try { w.location.href = url; } catch (e) { w.close(); toast('새 창을 열지 못했어요.'); return; }
+      saveLandingRecord();     // 새 창에서 확인한 구성도 기록에 남긴다
       toast('새 창에서 랜딩페이지를 열었어요.');
       setTimeout(() => URL.revokeObjectURL(url), 120000);
     }).catch(() => {
@@ -2346,6 +2719,18 @@
       e.target.value = '';
     });
     $('#histList').addEventListener('click', (e) => {
+      const head = e.target.closest('[data-group-toggle]');
+      if (head) {
+        // 종류별 접기/펼치기 — 고른 상태는 이 기기에 기억해 둔다
+        const id = head.dataset.groupToggle;
+        const open = head.getAttribute('aria-expanded') !== 'true';
+        head.setAttribute('aria-expanded', String(open));
+        const body = $('#histGroup-' + id);
+        if (body) body.hidden = !open;
+        setGroupFold(id, !open);
+        head.closest('.hist-group').classList.toggle('folded', !open);
+        return;
+      }
       const del = e.target.closest('.hist-del');
       if (del) {
         e.stopPropagation();
@@ -2354,6 +2739,9 @@
         const list = records().filter((r) => r.id !== id);
         store.set(K.history, list);
         if (state.recordId === id) state.recordId = null;
+        if (state.reportRecordId === id) state.reportRecordId = null;
+        if (state.promoRecordId === id) state.promoRecordId = null;
+        if (state.landingRecordId === id) state.landingRecordId = null;
         renderHistory();
         toast('지웠어요.');
         return;
@@ -2372,7 +2760,7 @@
     $('#sajuBack').addEventListener('click', () => hideResult('saju'));
     $('#sajuCopy').addEventListener('click', () => copyAnswer('saju'));
     $('#sajuCopyAll').addEventListener('click', () => copyAnswer('saju'));
-    $('#sajuSave').addEventListener('click', async () => { await saveRecord('saju'); toast('기록에 저장했어요.'); });
+    $('#sajuSave').addEventListener('click', async () => { await saveRecord('saju'); if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
     $('#sajuFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const v = $('#sajuFollow').value.trim();
@@ -2405,7 +2793,7 @@
     $('#tarotBack').addEventListener('click', () => hideResult('tarot'));
     $('#tarotCopy').addEventListener('click', () => copyAnswer('tarot'));
     $('#tarotCopyAll').addEventListener('click', () => copyAnswer('tarot'));
-    $('#tarotSave').addEventListener('click', async () => { await saveRecord('tarot'); toast('기록에 저장했어요.'); });
+    $('#tarotSave').addEventListener('click', async () => { await saveRecord('tarot'); if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
     $('#tarotFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const v = $('#tarotFollow').value.trim();
@@ -2422,7 +2810,7 @@
     $('#mixedBack').addEventListener('click', () => hideResult('mixed'));
     $('#mixedCopy').addEventListener('click', () => copyAnswer('mixed'));
     $('#mixedCopyAll').addEventListener('click', () => copyAnswer('mixed'));
-    $('#mixedSave').addEventListener('click', async () => { await saveRecord('mixed'); toast('기록에 저장했어요.'); });
+    $('#mixedSave').addEventListener('click', async () => { await saveRecord('mixed'); if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
     $('#mixedFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const v = $('#mixedFollow').value.trim();
@@ -2511,6 +2899,7 @@
       $('#promoGo').addEventListener('click', generatePromo);
       $('#promoReset').addEventListener('click', () => {
         promoState.list = [];
+        state.promoRecordId = null;
         $('#promoBody').hidden = true;
         $('#promoEmpty').hidden = false;
         $('#promoResults').innerHTML = '';
@@ -2518,6 +2907,10 @@
       });
       $('#promoBack').addEventListener('click', () => hideResult('promo'));
       $('#promoCopyAll').addEventListener('click', copyPromoAll);
+      $('#promoSaveRec').addEventListener('click', () => {
+        const rec = savePromoRecord({ toast: true });
+        if (!rec) toast('먼저 홍보 글을 만들어 주세요.');
+      });
       $('#promoResults').addEventListener('click', (e) => {
         const b = e.target.closest('[data-copy]');
         if (!b) return;
@@ -2633,6 +3026,7 @@
       });
 
       $('#landingExport').addEventListener('click', exportLanding);
+      $('#landingSaveRec').addEventListener('click', () => saveLandingRecord({ toast: true }));
       $('#landingOpen').addEventListener('click', openLandingWindow);
       $('#landingJump').addEventListener('click', () => {
         const p = $('#landingPreviewPanel');
@@ -2660,6 +3054,8 @@
         reportState.data = null;
         reportState.rep = null;
         reportState.aiDone = false;
+        reportState.aiTexts = {};
+        state.reportRecordId = null;
         $('#reportBody').hidden = true;
         $('#reportEmpty').hidden = false;
         $('#reportPages').innerHTML = '';
@@ -2669,6 +3065,10 @@
       });
       $('#reportPrint').addEventListener('click', printReport);
       $('#reportSaveHTML').addEventListener('click', saveReportHTML);
+      $('#reportSaveRec').addEventListener('click', () => {
+        const rec = saveReportRecord({ toast: true });
+        if (!rec) toast('먼저 분석지를 만들어 주세요.');
+      });
       $('#reportAI').addEventListener('click', deepenReport);
       $('#reportChat').addEventListener('click', reportToChat);
     }

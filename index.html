@@ -376,6 +376,7 @@
             <div class="rpt-tools">
               <button class="btn primary small" id="reportPrint" type="button">🖨 PDF 저장 / 인쇄</button>
               <button class="btn ghost small" id="reportSaveHTML" type="button">💾 HTML 파일 저장</button>
+              <button class="btn ghost small" id="reportSaveRec" type="button">🗂 기록에 저장</button>
               <button class="btn ghost small" id="reportAI" type="button">✨ AI로 깊이 쓰기</button>
               <button class="btn ghost small" id="reportChat" type="button">💬 이 사주로 AI 상담하기</button>
             </div>
@@ -532,6 +533,7 @@
             <button class="btn ghost small back-btn" id="promoBack" type="button">← 입력으로</button>
             <h2 class="result-title" id="promoTitle">홍보 글</h2>
             <div class="result-tools">
+              <button class="btn ghost small" id="promoSaveRec" type="button">🗂 기록에 저장</button>
               <button class="btn ghost small" id="promoCopyAll" type="button">📋 전체 복사</button>
             </div>
           </div>
@@ -615,6 +617,7 @@
         <div class="row-btns">
           <button type="button" class="btn primary" id="landingExport">💾 랜딩페이지 HTML 저장</button>
           <button type="button" class="btn ghost" id="landingOpen">🔗 새 창에서 미리보기</button>
+          <button type="button" class="btn ghost small" id="landingSaveRec">🗂 기록에 저장</button>
           <button type="button" class="btn ghost small lp-jump" id="landingJump">👀 미리보기 보기</button>
         </div>
         <p class="hint" id="landingSaveMsg">저장하면 <b>landing.html</b> 한 파일이 내려받아져요. 그 파일 하나로 홈페이지가 됩니다.</p>
@@ -675,6 +678,7 @@
           <label class="sr-only" for="histSearch">기록 검색</label>
           <input id="histSearch" type="search" placeholder="이름이나 내용으로 찾기" />
         </div>
+        <p class="hint" id="histCap">기록은 이 기기 브라우저 저장 공간(약 5MB)에 <b>최대 60건</b>까지 보관해요.<br />넘치면 오래된 것부터 정리되고, 저장 공간이 꽉 차면 알림이 뜹니다. 오래 둘 기록은 <b>⬇ 백업 내보내기</b>로 파일을 받아 두세요.</p>
         <div id="histList" class="hist-list"></div>
         <p class="hint" id="histNote"></p>
       </div>
