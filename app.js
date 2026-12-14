@@ -1529,6 +1529,9 @@
       reportState.data = { analyses, topic: rec.topic || 'comprehensive', concern: rec.concern || '' };
       reportState.sampleName = (people[0] && people[0].name) || '내담자';
       reportState.aiTexts = {};
+      // 기록에 함께 담긴 ‘손본 본문’도 되살린다 (쪽 번호가 같으면 그대로 얹힌다)
+      reportState.edits = (rec.edits && typeof rec.edits === 'object') ? Object.assign({}, rec.edits) : {};
+      reportState.touched = new Set(Object.keys(reportState.edits).map(Number));
       for (const ch of REPORT_AI_CHAPTERS) {
         const saved = rec.ai && rec.ai[ch.key];
         if (saved && saved.text) reportState.aiTexts[ch.key] = saved.text;
@@ -1541,7 +1544,9 @@
         : `기록에서 분석지를 열었어요 · 총 ${reportState.rep.count}쪽`;
       state.reportRecordId = rec.id;
       showResult('report');
-      toast('기록에서 분석지를 열었어요. 바로 복사·PDF 저장하실 수 있어요.');
+      toast(reportState.touched.size
+        ? `기록에서 분석지를 열었어요. 손본 본문 ${reportState.touched.size}쪽도 함께 살렸어요.`
+        : '기록에서 분석지를 열었어요. 바로 복사·PDF 저장하실 수 있어요.');
     } catch (e) {
       toast('기록을 여는 중 문제가 생겼어요: ' + (e.message || '생년월일을 확인해 주세요.'));
     }
@@ -1740,7 +1745,12 @@
   }
 
   /* ────────────────────────── 분석지 (60~80쪽) ────────────────────────── */
-  const reportState = { who: 1, rep: null, data: null, aiBusy: false, aiDone: false, aiTexts: {} };
+  const reportState = {
+    who: 1, rep: null, data: null, aiBusy: false, aiDone: false, aiTexts: {},
+    editing: false,          // [✏️ 본문 수정] 이 켜져 있는지
+    edits: {},               // { 쪽번호: 고친 .rpt-body HTML } — 인쇄·HTML 저장·기록에 그대로 쓴다
+    touched: new Set(),      // 손댄 쪽 번호 (고치지 않은 쪽은 원문 그대로 둔다)
+  };
   const TOPIC_IDS = ['comprehensive', 'money', 'love', 'work', 'health', 'people'];
 
   function topicMeta(id) {
@@ -1766,6 +1776,8 @@
     renderBrandPreview();
     if (reportState.data && !reportState.aiBusy) {
       reportState.data.topic = id;
+      reportState.edits = {};          // 주제를 바꾸면 쪽 내용이 달라진다 — 손본 본문은 원문으로 돌린다
+      reportState.touched = new Set();
       renderReport();
     }
   }
@@ -1949,6 +1961,8 @@
     reportState.data = { analyses, topic: $('#reportTopic').value || 'comprehensive', concern: $('#reportConcern').value.trim() };
     reportState.aiDone = false;
     reportState.aiTexts = {};
+    reportState.edits = {};            // 새로 만든 분석지는 원문에서 시작한다
+    reportState.touched = new Set();
     const first = (got.people[0] && got.people[0].name) || '내담자';
     reportState.sampleName = first;
     renderReport();
@@ -1967,15 +1981,20 @@
     $('#reportEmpty').hidden = true;
     $('#reportBody').hidden = false;
     $('#reportCount').textContent = `총 ${rep.count}쪽 · ${brand.name}`;
+    if (Object.keys(reportState.edits).length) applyReportEdits(rep);
     const box = $('#reportPages');
     box.style.cssText = '';
     window.Report.render(box, rep);
+    if (reportState.editing) setReportEditing(true);   // 다시 그려도 수정 모드는 그대로
     const over = window.Report.overflowPages(box);
     if (over.length) console.warn('분석지 쪽 넘침', over);
   }
 
   function printReport() {
     if (!reportState.rep) { toast('먼저 분석지를 만들어 주세요.'); return; }
+    syncReportEdits();                 // 고친 본문을 먼저 모델에 올린다 (수정 모드 점선은 인쇄 CSS가 지운다)
+    window.Report.fit($('#reportPages'));
+    markReportOverflow();
     document.body.classList.add('rpt-printing');
     const clear = () => document.body.classList.remove('rpt-printing');
     window.addEventListener('afterprint', clear, { once: true });
@@ -1987,11 +2006,191 @@
 
   function saveReportHTML() {
     if (!reportState.rep) { toast('먼저 분석지를 만들어 주세요.'); return; }
+    syncReportEdits();
+    window.Report.fit($('#reportPages'));
+    markReportOverflow();
     const brand = window.Brand.normalize(state.settings.brand);
     const html = window.Report.exportHTML(reportState.rep, brand);
     const name = (reportState.data.analyses[0].name || '내담자').replace(/[\\/:*?"<>|]/g, '') || '내담자';
     download(new Blob([html], { type: 'text/html;charset=utf-8' }), `${brand.name}_${name}_분석지_${todayStr()}.html`);
     toast('분석지 HTML 파일을 내려받았어요. 브라우저로 열어 인쇄하면 PDF가 됩니다.');
+  }
+
+  /* ───────────── 분석지 본문 직접 수정 (v2.3.15) ─────────────
+     · [✏️ 본문 수정] 을 누르면 문단·소제목·콜아웃 글이 contentEditable 로 열린다
+     · 원국표·대운표(table)·도움/오행 SVG·AI 해석 칸은 건드리지 않는다 (표와 그림이 깨지지 않게)
+     · 고친 쪽은 reportState.edits 에 남겨 인쇄·HTML 저장·기록 저장에 그대로 쓴다 */
+  const RPT_EDIT_SEL = 'p, h2, h3, h4, .rpt-box-t';
+  const RPT_EDIT_LOCK = 'table, svg, .rpt-ai-slot, .rpt-cover, .rpt-head, .rpt-foot, .rpt-toc';
+  let reportEditTimer = null;
+
+  /** 고칠 수 있는 글상자만 — 표·그래프·표지·머리글·바닥글·AI 칸은 잠근다 */
+  function reportEditTargets() {
+    const box = $('#reportPages');
+    if (!box) return [];
+    return $$(RPT_EDIT_SEL, box).filter((n) => !n.closest(RPT_EDIT_LOCK));
+  }
+
+  function reportPageNoOf(node) {
+    const pg = node && node.closest ? node.closest('.rpt-page') : null;
+    if (!pg || pg.classList.contains('rpt-cover')) return 0;
+    return Number(pg.dataset.page) || 0;
+  }
+
+  /** 수정 모드 켜기/끄기 */
+  function setReportEditing(on) {
+    if (!reportState.rep) on = false;
+    reportState.editing = !!on;
+    const btn = $('#reportEdit');
+    const bar = $('#reportEditBar');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(reportState.editing));
+      btn.classList.toggle('on', reportState.editing);
+      btn.textContent = reportState.editing ? '✅ 수정 중 (누르면 완료)' : '✏️ 본문 수정';
+    }
+    if (bar) bar.hidden = !reportState.editing;
+    const box = $('#reportPages');
+    if (!box) return;
+    box.classList.toggle('rpt-editing', reportState.editing);
+    reportEditTargets().forEach((n) => {
+      if (reportState.editing) {
+        n.setAttribute('contenteditable', 'true');
+        n.setAttribute('spellcheck', 'false');
+        n.classList.add('rpt-editable');
+      } else {
+        n.removeAttribute('contenteditable');
+        n.removeAttribute('spellcheck');
+        n.classList.remove('rpt-editable');
+      }
+    });
+    if (reportState.editing) {
+      window.Report.fit(box);        // 수정 모드에서 쪽을 크게 보여 주면 넘침이 달라진다 — 다시 맞춘다
+      markReportOverflow();
+      if (window.innerWidth < 981 && $('#reportEditBar')) $('#reportEditBar').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      syncReportEdits();
+      window.Report.fit(box);
+      markReportOverflow();
+      if (reportState.touched.size) {
+        saveReportRecord();            // 고친 본문을 기록에도 남긴다 (조용히)
+        toast('수정한 본문을 분석지에 담았어요. 인쇄·PDF 저장하면 고친 그대로 나갑니다.');
+      }
+    }
+  }
+
+  /** 화면의 .rpt-body 를 저장용 HTML 로 — 수정 표시(속성·클래스)와 AI 칸은 걷어낸다 */
+  function cleanReportBody(node) {
+    const clone = node.cloneNode(true);
+    $$('.rpt-ai-slot', clone).forEach((s) => s.remove());
+    $$('[contenteditable], .rpt-editable', clone).forEach((n) => {
+      n.removeAttribute('contenteditable');
+      n.removeAttribute('spellcheck');
+      n.classList.remove('rpt-editable');
+      if (!n.getAttribute('class')) n.removeAttribute('class');
+    });
+    return clone.innerHTML;
+  }
+
+  /** 화면에서 고친 본문을 분석지 모델(report.pages[].body)로 옮긴다 */
+  function syncReportEdits() {
+    const rep = reportState.rep;
+    const box = $('#reportPages');
+    if (!rep || !box || !reportState.touched.size) return 0;
+    let n = 0;
+    $$('.rpt-page:not(.rpt-cover)', box).forEach((pgEl) => {
+      const no = Number(pgEl.dataset.page) || 0;
+      const pg = rep.pages[no - 1];
+      const body = $('.rpt-body', pgEl);
+      if (!no || !pg || pg.kind === 'cover' || !body || !reportState.touched.has(no)) return;
+      const html = cleanReportBody(body);
+      pg.body = html;
+      reportState.edits[no] = html;
+      n++;
+    });
+    return n;
+  }
+
+  /** 기록에서 되살린 수정본을 새로 만든 분석지에 다시 얹는다 */
+  function applyReportEdits(rep) {
+    let n = 0;
+    Object.keys(reportState.edits || {}).forEach((k) => {
+      const pg = rep.pages[Number(k) - 1];
+      if (!pg || pg.kind === 'cover') return;
+      pg.body = reportState.edits[k];
+      n++;
+    });
+    return n;
+  }
+
+  /** 글이 한 쪽을 넘친 쪽을 표시하고 안내 줄에 수를 적는다 */
+  function markReportOverflow() {
+    const box = $('#reportPages');
+    if (!box) return 0;
+    const pages = $$('.rpt-page', box);
+    const over = window.Report.overflowPages(box)
+      .map((o) => o.no)
+      .filter((no) => pages[no - 1] && !pages[no - 1].classList.contains('rpt-cover'));
+    pages.forEach((el, i) => el.classList.toggle('rpt-over', over.includes(i + 1)));
+    const warn = $('#reportEditWarn');
+    if (warn) {
+      warn.hidden = !over.length;
+      warn.textContent = over.length ? `⚠ ${over.length}쪽이 넘쳐요 — 문장을 조금 줄여 주세요` : '';
+    }
+    return over.length;
+  }
+
+  /** 고친 뒤 살짝 기다렸다가 쪽 맞춤·넘침 표시를 다시 한다 (타이핑할 때마다 무거워지지 않게) */
+  function scheduleReportRefit() {
+    clearTimeout(reportEditTimer);
+    reportEditTimer = setTimeout(() => {
+      if (!reportState.editing) return;
+      syncReportEdits();
+      window.Report.fit($('#reportPages'));
+      markReportOverflow();
+    }, 280);
+  }
+
+  function onReportEditInput(e) {
+    if (!reportState.editing) return;
+    const no = reportPageNoOf(e.target);
+    if (!no) return;
+    reportState.touched.add(no);
+    scheduleReportRefit();
+  }
+
+  /** 붙여넣기는 글자만 — 다른 사이트 서식이 분석지 디자인을 덮지 않게 */
+  function onReportEditPaste(e) {
+    if (!reportState.editing) return;
+    const t = e.target;
+    if (!t || !t.getAttribute || t.getAttribute('contenteditable') !== 'true') return;
+    const data = e.clipboardData || window.clipboardData;
+    const text = data ? data.getData('text/plain') : '';
+    e.preventDefault();
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    range.deleteContents();
+    const node = document.createTextNode(text);
+    range.insertNode(node);
+    range.setStartAfter(node);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const no = reportPageNoOf(t);
+    if (no) reportState.touched.add(no);
+    syncReportEdits();
+    scheduleReportRefit();
+  }
+
+  /** 수정을 처음 상태로 되돌린다 (기록에 남은 수정본은 그대로 둔다) */
+  function revertReportEdits() {
+    reportState.edits = {};
+    reportState.touched = new Set();
+    const wasEditing = reportState.editing;
+    renderReport();
+    if (wasEditing) setReportEditing(true);
+    saveReportRecord();
+    toast('수정한 본문을 처음 분석지로 되돌렸어요.');
   }
 
   const REPORT_AI_CHAPTERS = [
@@ -2012,6 +2211,7 @@
   /** 지금 분석지를 기록에 남긴다 — 같은 명식·주제·고민이면 그 기록만 새로 고친다 */
   function saveReportRecord(opts) {
     if (!reportState.data || !reportState.rep) return null;
+    syncReportEdits();                 // 손으로 고친 본문도 기록에 함께 담는다
     const analyses = reportState.data.analyses || [];
     const people = analyses.map((a) => a.input || (a.r && a.r.input) || {});
     if (!people.length) return null;
@@ -2036,7 +2236,9 @@
       count: reportState.rep.count,
       ai,
       aiCount,
-      summary: `${names} · ${t.name} 분석지 · ${reportState.rep.count}쪽${aiCount ? ` · AI 해석 ${aiCount}장` : ''}`,
+      edits: Object.keys(reportState.edits).length ? Object.assign({}, reportState.edits) : undefined,
+      editCount: Object.keys(reportState.edits).length,
+      summary: `${names} · ${t.name} 분석지 · ${reportState.rep.count}쪽${aiCount ? ` · AI 해석 ${aiCount}장` : ''}${Object.keys(reportState.edits).length ? ` · 손본 본문 ${Object.keys(reportState.edits).length}쪽` : ''}`,
     };
     const rec = upsertRecord(payload);
     state.reportRecordId = rec ? rec.id : null;
@@ -3055,6 +3257,9 @@
         reportState.rep = null;
         reportState.aiDone = false;
         reportState.aiTexts = {};
+        reportState.edits = {};
+        reportState.touched = new Set();
+        setReportEditing(false);
         state.reportRecordId = null;
         $('#reportBody').hidden = true;
         $('#reportEmpty').hidden = false;
@@ -3063,6 +3268,10 @@
         hideResult('report');
         initPeople($('#reportPeople'), reportState.who);
       });
+      $('#reportEdit').addEventListener('click', () => setReportEditing(!reportState.editing));
+      $('#reportEditUndo').addEventListener('click', revertReportEdits);
+      $('#reportPages').addEventListener('input', onReportEditInput);
+      $('#reportPages').addEventListener('paste', onReportEditPaste);
       $('#reportPrint').addEventListener('click', printReport);
       $('#reportSaveHTML').addEventListener('click', saveReportHTML);
       $('#reportSaveRec').addEventListener('click', () => {

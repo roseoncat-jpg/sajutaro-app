@@ -375,6 +375,7 @@
             <button class="btn ghost small back-btn" id="reportBack" type="button">← 입력으로</button>
             <div class="rpt-tools">
               <button class="btn primary small" id="reportPrint" type="button">🖨 PDF 저장 / 인쇄</button>
+              <button class="btn ghost small" id="reportEdit" type="button" aria-pressed="false">✏️ 본문 수정</button>
               <button class="btn ghost small" id="reportSaveHTML" type="button">💾 HTML 파일 저장</button>
               <button class="btn ghost small" id="reportSaveRec" type="button">🗂 기록에 저장</button>
               <button class="btn ghost small" id="reportAI" type="button">✨ AI로 깊이 쓰기</button>
@@ -384,6 +385,13 @@
           <div class="rpt-meta">
             <span id="reportCount"></span>
             <span id="reportAIProgress" role="status" aria-live="polite"></span>
+          </div>
+          <div class="rpt-edit-bar" id="reportEditBar" hidden>
+            <span class="rpt-edit-guide">✏️ 문장을 눌러 바로 고친 뒤 <b>PDF 저장 / 인쇄</b>를 누르면 수정본 그대로 저장됩니다. 표·그래프는 그대로 두었어요.</span>
+            <span class="rpt-edit-side">
+              <span class="rpt-edit-warn" id="reportEditWarn" hidden></span>
+              <button class="rpt-edit-undo" id="reportEditUndo" type="button">↺ 수정 되돌리기</button>
+            </span>
           </div>
           <div id="reportPages" class="rpt-pages"></div>
         </div>
