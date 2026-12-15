@@ -43,11 +43,11 @@
   };
 
   const FONT_STACK = {
-    myeongjo: "'Batang','바탕','Nanum Myeongjo','Noto Serif KR',serif",
-    gothic: "'Pretendard','Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',system-ui,sans-serif",
-    noto: "'Noto Serif KR','Nanum Myeongjo','Batang',serif",
-    nanum: "'Nanum Gothic','Malgun Gothic','Apple SD Gothic Neo',sans-serif",
-    jeju: "'Jeju Myeongjo','Nanum Myeongjo','Batang',serif",
+    myeongjo: "'Gowun Batang','Nanum Myeongjo','Noto Serif KR','Batang','바탕',serif",
+    gothic: "'Noto Sans KR','Pretendard','Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',system-ui,sans-serif",
+    noto: "'Noto Serif KR','Nanum Myeongjo','Gowun Batang','Batang',serif",
+    nanum: "'Nanum Gothic','Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif",
+    jeju: "'Nanum Myeongjo','Jeju Myeongjo','Gowun Batang','Batang',serif",
     system: "system-ui,-apple-system,'Segoe UI','Malgun Gothic',sans-serif",
   };
 
@@ -306,21 +306,24 @@
       kind: 'cover', chapter: '표지',
       html: `<section class="rpt-page rpt-cover" data-page="1" style="${plan.style}--rpt-cover-ink:${plan.ink};--rpt-cover-point:${plan.point || brand.point};--rpt-cover-shadow:${plan.shadow};--rpt-cover-panel:${plan.panel};--rpt-cover-line:${plan.line};--rpt-font:${FONT_STACK[brand.font] || FONT_STACK.myeongjo};">
       <div class="rpt-cover-inner">
-        <div class="rpt-cover-top">
-          <span class="rpt-cover-brand">${esc(txt.brand)}</span>
-          <span class="rpt-cover-sub">${esc(txt.counselor)}</span>
-        </div>
-        <div class="rpt-cover-mid">
-          <div class="rpt-cover-mark">☾</div>
-          <p class="rpt-cover-name">${esc(txt.name)}</p>
-          <h1 class="rpt-cover-title">${esc(txt.title)}</h1>
-          <p class="rpt-cover-topic">${esc(txt.short)} · ${meta.count}쪽</p>
-        </div>
-        <div class="rpt-cover-bottom">
-          <p class="rpt-cover-line">${esc(pillarsLine(a))}</p>
-          <p class="rpt-cover-line small">${esc(birthLine(a))}</p>
-          <p class="rpt-cover-counselor">${esc(txt.counselor)} · ${esc(txt.brand)}</p>
-          <p class="rpt-cover-date">${meta.dateText}</p>
+        <div class="rpt-cover-frame">
+          <div class="rpt-cover-top">
+            <span class="rpt-cover-brand">${esc(txt.brand)}</span>
+            <span class="rpt-cover-sub">命理分析書</span>
+          </div>
+          <div class="rpt-cover-mid">
+            <div class="rpt-cover-ornament"><span></span><i>☾</i><span></span></div>
+            <p class="rpt-cover-name">${esc(txt.name)}</p>
+            <h1 class="rpt-cover-title">${esc(txt.title)}</h1>
+            <p class="rpt-cover-topic">${esc(txt.short)} · ${meta.count}쪽</p>
+            <div class="rpt-cover-ornament small"><span></span><i>◇</i><span></span></div>
+          </div>
+          <div class="rpt-cover-bottom">
+            <p class="rpt-cover-line">${esc(pillarsLine(a))}</p>
+            <p class="rpt-cover-line small">${esc(birthLine(a))}</p>
+            <p class="rpt-cover-counselor">${esc(txt.counselor === txt.brand ? txt.brand : `${txt.brand} · ${txt.counselor}`)}</p>
+            <p class="rpt-cover-date">${meta.dateText}</p>
+          </div>
         </div>
       </div>
     </section>`,

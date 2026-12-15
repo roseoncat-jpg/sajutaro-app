@@ -25,22 +25,22 @@
   };
 
   const FONTS = [
-    { id: 'myeongjo', name: '명조 (바탕)', stack: "'Batang','바탕','Nanum Myeongjo','Noto Serif KR',serif", note: '분석지에 가장 잘 맞는 기본 명조' },
-    { id: 'gothic', name: '고딕 (깔끔)', stack: "'Pretendard','Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',system-ui,sans-serif", note: '읽기 편한 기본 고딕' },
-    { id: 'noto', name: '본명조 (차분)', stack: "'Noto Serif KR','Nanum Myeongjo','Batang',serif", note: '차분하고 단정한 명조' },
-    { id: 'nanum', name: '나눔고딕 (부드러움)', stack: "'Nanum Gothic','Malgun Gothic','Apple SD Gothic Neo',sans-serif", note: '부드럽고 둥근 고딕' },
-    { id: 'jeju', name: '제주명조 (고전)', stack: "'Jeju Myeongjo','Nanum Myeongjo','Batang',serif", note: '옛 책 같은 고전 느낌' },
+    { id: 'myeongjo', name: '고운명조 (추천)', stack: "'Gowun Batang','Nanum Myeongjo','Noto Serif KR','Batang','바탕',serif", note: '품격 있는 사주 분석지 기본 명조' },
+    { id: 'gothic', name: '고딕 (깔끔)', stack: "'Noto Sans KR','Pretendard','Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',system-ui,sans-serif", note: '읽기 편한 기본 고딕' },
+    { id: 'noto', name: '본명조 (차분)', stack: "'Noto Serif KR','Nanum Myeongjo','Gowun Batang','Batang',serif", note: '차분하고 단정한 명조' },
+    { id: 'nanum', name: '나눔고딕 (부드러움)', stack: "'Nanum Gothic','Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif", note: '부드럽고 둥근 고딕' },
+    { id: 'jeju', name: '나눔명조 (고전)', stack: "'Nanum Myeongjo','Jeju Myeongjo','Gowun Batang','Batang',serif", note: '옛 책 같은 고전 느낌' },
     { id: 'system', name: '기기 기본', stack: "system-ui,-apple-system,'Segoe UI','Malgun Gothic',sans-serif", note: '설치된 폰트 그대로' },
   ];
 
-  /* 기본 제공 표지 6종 — 이미지 없이 색과 그라데이션으로 만든다 */
+  /* 기본 제공 표지 6종 — 고급 인쇄물 느낌의 그라데이션과 색 배합 */
   const COVERS = [
-    { id: 'hanji', name: '한지', bg: 'radial-gradient(120% 100% at 50% 0%, #f7eed9 0%, #efe3c8 45%, #e5d6b6 100%)', ink: '#3a2f22', point: '#8a6a2a', dark: false, sub: '전통 한지' },
-    { id: 'blackgold', name: '먹과 금', bg: 'radial-gradient(140% 110% at 50% 20%, #2b2219 0%, #171210 55%, #0f0c0b 100%)', ink: '#eed09a', point: '#e8c07d', dark: true, sub: '검정·금' },
-    { id: 'watercolor', name: '살구 수채화', bg: 'radial-gradient(120% 100% at 18% 12%, #fdeedd 0%, #f6d3bf 52%, #e9b9a4 100%)', ink: '#4a2f28', point: '#b5654f', dark: false, sub: '따뜻한 수채' },
-    { id: 'white', name: '여백', bg: 'linear-gradient(180deg, #ffffff 0%, #fbf9f5 60%, #f4f1ea 100%)', ink: '#2a2430', point: '#8a7a5a', dark: false, sub: '심플 화이트' },
-    { id: 'night', name: '밤하늘', bg: 'radial-gradient(130% 100% at 72% 18%, #3b3263 0%, #242444 55%, #171a30 100%)', ink: '#efe8fa', point: '#b9a6e8', dark: true, sub: '남색·보라' },
-    { id: 'sage', name: '연둣빛', bg: 'linear-gradient(155deg, #f0f5ec 0%, #dee8d7 55%, #cfdcc6 100%)', ink: '#2f3a2e', point: '#5c7a58', dark: false, sub: '차분한 초록' },
+    { id: 'hanji', name: '한지', bg: 'radial-gradient(110% 85% at 50% 15%, #fbf5e6 0%, #f1e4c9 52%, #e2cfa8 100%)', ink: '#32261a', point: '#9a732a', dark: false, sub: '전통 한지' },
+    { id: 'blackgold', name: '먹과 금', bg: 'radial-gradient(130% 100% at 50% 18%, #2e241b 0%, #191310 55%, #0d0a09 100%)', ink: '#f2d9a6', point: '#e2b768', dark: true, sub: '검정·금' },
+    { id: 'watercolor', name: '로즈 살구', bg: 'radial-gradient(120% 100% at 20% 14%, #fff1ec 0%, #f7d6cb 52%, #e8b8aa 100%)', ink: '#462826', point: '#b36258', dark: false, sub: '분홍·로즈골드' },
+    { id: 'white', name: '아이보리', bg: 'linear-gradient(180deg, #ffffff 0%, #fcfaf5 60%, #f3eee4 100%)', ink: '#29222e', point: '#8b7752', dark: false, sub: '단정한 여백' },
+    { id: 'night', name: '밤하늘', bg: 'radial-gradient(130% 100% at 70% 18%, #352c5b 0%, #201e3e 55%, #131428 100%)', ink: '#f1eafc', point: '#cbb7f4', dark: true, sub: '남색·금별' },
+    { id: 'sage', name: '비취', bg: 'linear-gradient(155deg, #f2f6ef 0%, #e0ead9 55%, #cedcc5 100%)', ink: '#2b382a', point: '#557552', dark: false, sub: '차분한 비취' },
   ];
 
   const TOPIC_REPORT = {
@@ -117,16 +117,16 @@
     const point = preset ? preset.point : brand.point;
     const lightText = luminance(ink) > 0.55;
     const scrim = lightText
-      ? 'linear-gradient(180deg, rgba(0,0,0,.40) 0%, rgba(0,0,0,.16) 34%, rgba(0,0,0,.56) 100%)'
-      : 'linear-gradient(180deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,.12) 34%, rgba(255,255,255,.52) 100%)';
+      ? 'linear-gradient(180deg, rgba(0,0,0,.32) 0%, rgba(0,0,0,.10) 36%, rgba(0,0,0,.46) 100%)'
+      : 'linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.04) 36%, rgba(255,255,255,.32) 100%)';
     const style = custom
       ? `background-image:${scrim}, url('${custom.data}');background-size:cover;background-position:center;background-repeat:no-repeat;`
-      : `background-image:${scrim}, ${preset ? preset.bg : 'linear-gradient(160deg,#f3e9d4,#e5d6b6)'};background-size:cover;`;
+      : `background-image:${scrim}, ${preset ? preset.bg : 'linear-gradient(160deg,#fbf5e6,#e2cfa8)'};background-size:cover;`;
     return {
       isImage: !!custom, preset, custom, ink, point, lightText, scrim, style,
-      shadow: lightText ? '0 2px 16px rgba(0,0,0,.55)' : '0 2px 14px rgba(255,255,255,.65)',
-      panel: lightText ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.55)',
-      line: lightText ? 'rgba(255,255,255,.24)' : 'rgba(0,0,0,.16)',
+      shadow: lightText ? '0 2px 14px rgba(0,0,0,.55)' : '0 1px 8px rgba(255,255,255,.45)',
+      panel: lightText ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.36)',
+      line: lightText ? 'rgba(242,217,166,.38)' : 'rgba(138,106,42,.34)',
     };
   }
 
@@ -156,18 +156,21 @@
     }, sample || {});
     const plan = coverPlan(b);
     const txt = coverText(b, { name: s.name, topic: s.topic });
-    return `<div class="bp-wrap" style="--bp-point:${b.point};--bp-cover:${b.cover};--bp-paper:${b.paper};--bp-ink:${b.ink};--bp-font:${fontOf(b.font)};--bp-cover-ink:${plan.ink};--bp-cover-line:${plan.line};--bp-cover-panel:${plan.panel};--bp-shadow:${plan.shadow}">
+    return `<div class="bp-wrap" style="--bp-point:${plan.point};--bp-cover:${b.cover};--bp-paper:${b.paper};--bp-ink:${b.ink};--bp-font:${fontOf(b.font)};--bp-cover-ink:${plan.ink};--bp-cover-line:${plan.line};--bp-cover-panel:${plan.panel};--bp-shadow:${plan.shadow}">
       <div class="bp-cover" style="${plan.style}">
-        <div class="bp-cover-top"><span class="bp-brand">${escapeHtml(txt.brand)}</span><span class="bp-counselor">${escapeHtml(txt.counselor)}</span></div>
-        <div class="bp-cover-mid">
-          <div class="bp-mark">☾</div>
-          <div class="bp-name">${escapeHtml(txt.name)}</div>
-          <div class="bp-title">${escapeHtml(txt.title)}</div>
-          <div class="bp-topic">${escapeHtml(txt.short)} · ${escapeHtml(String(s.count))}쪽</div>
-        </div>
-        <div class="bp-cover-bottom">
-          <div class="bp-line">${escapeHtml(s.birth)}</div>
-          <div class="bp-line small">${escapeHtml(txt.counselor)} · ${escapeHtml(txt.brand)}</div>
+        <div class="bp-cover-frame">
+          <div class="bp-cover-top"><span class="bp-brand">${escapeHtml(txt.brand)}</span><span class="bp-counselor">명리 분석서</span></div>
+          <div class="bp-cover-mid">
+            <div class="bp-ornament"><span></span><i>☾</i><span></span></div>
+            <div class="bp-name">${escapeHtml(txt.name)}</div>
+            <div class="bp-title">${escapeHtml(txt.title)}</div>
+            <div class="bp-topic">${escapeHtml(txt.short)} · ${escapeHtml(String(s.count))}쪽</div>
+            <div class="bp-ornament small"><span></span><i>◇</i><span></span></div>
+          </div>
+          <div class="bp-cover-bottom">
+            <div class="bp-line">${escapeHtml(s.birth)}</div>
+            <div class="bp-line small">${escapeHtml(txt.counselor === txt.brand ? txt.brand : `${txt.brand} · ${txt.counselor}`)}</div>
+          </div>
         </div>
       </div>
       <div class="bp-paper" style="--bp-font:${fontOf(b.font)}">
