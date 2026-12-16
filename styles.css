@@ -663,7 +663,7 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 
 .rpt-pages {
   --rpt-paper: #fbf7ef; --rpt-ink: #2a2430; --rpt-point: #e8c07d;
-  --rpt-font: "Batang","바탕","Nanum Myeongjo","Noto Serif KR",serif;
+  --rpt-font: 'Gowun Batang','Nanum Myeongjo','Noto Serif KR','Batang','바탕',serif;
   display: flex; flex-direction: column; align-items: center; gap: 20px;
 }
 .rpt-page {
@@ -743,7 +743,8 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 .rpt-bar-num { text-align: right; font-size: 8.4pt; opacity: .75; }
 
 .rpt-diagram { margin: 6pt 0 8pt; }
-.rpt-svg { width: 100%; height: auto; max-height: 96mm; display: block; margin: 0 auto; }
+.rpt-svg { width: 100%; height: auto; max-height: 96mm; display: block; margin: 0 auto; font-family: var(--rpt-font); }
+.rpt-svg text, .rpt-donut text { font-family: var(--rpt-font); }
 .rpt-page.tight .rpt-svg { max-height: 84mm; }
 .rpt-page.tighter .rpt-svg { max-height: 72mm; }
 .rpt-ring { fill: none; stroke: rgba(0,0,0,.1); stroke-width: 1; }
@@ -768,7 +769,7 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 
 /* ── 오행 비율 도넛 (v2.1) ── */
 .rpt-donut-wrap { display: flex; align-items: center; gap: 12pt; margin: 6pt 0 8pt; }
-.rpt-donut { width: 96mm; height: 96mm; flex: 0 0 auto; }
+.rpt-donut { width: 96mm; height: 96mm; flex: 0 0 auto; font-family: var(--rpt-font); }
 .rpt-page.tight .rpt-donut { width: 78mm; height: 78mm; }
 .rpt-page.tighter .rpt-donut { width: 72mm; height: 72mm; }
 .rpt-donut-track { fill: none; stroke: rgba(0,0,0,.07); }
