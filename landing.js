@@ -209,7 +209,7 @@
       if (p.dark === false) {
         return {
           img, preset: p, dark: false, ink: p.ink,
-          style: "background-image:radial-gradient(130% 80% at 50% 46%,rgba(255,250,244,.78) 0%,rgba(255,248,240,.52) 72%),linear-gradient(180deg,rgba(255,252,247,.62) 0%,rgba(255,248,240,.72) 50%,rgba(252,240,232,.84) 100%),url('" + img + "');background-size:cover;background-position:center;background-repeat:no-repeat;",
+          style: "background-image:radial-gradient(130% 80% at 50% 46%,rgba(255,250,244,.38) 0%,rgba(255,248,240,.18) 72%),linear-gradient(180deg,rgba(255,252,247,.26) 0%,rgba(255,248,240,.34) 50%,rgba(252,240,232,.48) 100%),url('" + img + "');background-size:cover;background-position:center;background-repeat:no-repeat;",
         };
       }
       return {
