@@ -21,6 +21,11 @@
    */
   const HEROES = [
     {
+      id: 'peony', name: '모란 비취', dark: false, ink: '#2b1b18',
+      src: 'assets/landing/peony.webp',
+      bg: 'radial-gradient(130% 100% at 50% 20%, #fff7ea 0%, #f8e3d6 55%, #edd0c0 100%)',
+    },
+    {
       id: 'hanok', name: '달빛 한옥', dark: true, ink: '#f8f2e6',
       src: 'assets/landing/hanok.webp',
       bg: 'radial-gradient(130% 100% at 72% 6%, #33405e 0%, #1e2a44 52%, #0d1424 100%)',
@@ -201,6 +206,12 @@
     const p = heroOf(s.heroId);
     const img = (o.assets && o.assets[p.id]) || (o.relative === true ? p.src : '');
     if (img) {
+      if (p.dark === false) {
+        return {
+          img, preset: p, dark: false, ink: p.ink,
+          style: "background-image:radial-gradient(130% 80% at 50% 46%,rgba(255,250,244,.78) 0%,rgba(255,248,240,.52) 72%),linear-gradient(180deg,rgba(255,252,247,.62) 0%,rgba(255,248,240,.72) 50%,rgba(252,240,232,.84) 100%),url('" + img + "');background-size:cover;background-position:center;background-repeat:no-repeat;",
+        };
+      }
       return {
         img, preset: p, dark: true, ink: p.ink,
         style: "background-image:radial-gradient(130% 80% at 50% 46%,rgba(8,6,14,.62) 0%,rgba(8,6,14,.18) 72%),linear-gradient(180deg,rgba(10,8,16,.34) 0%,rgba(10,8,16,.46) 46%,rgba(10,8,16,.74) 100%),url('" + img + "');background-size:cover;background-position:center;background-repeat:no-repeat;",
