@@ -737,7 +737,9 @@
       }
       throw new Error('답이 비어 있어요. 모델 이름과 키를 확인하고 다시 해 보세요.');
     }
-    return got;
+    // AI가 새어 낸 금칙어(구간·오히려·단순히·~에 가깝다 등)를 마지막에 한 번 다듬는다.
+    // 지침(prompts.js)이 먼저 막고, 이건 새어 나온 것을 거두는 그물이다.
+    return (window.Prompts && window.Prompts.naturalize) ? window.Prompts.naturalize(got) : got;
   }
 
   /* ────────────────────────── 사주 상담 ────────────────────────── */
