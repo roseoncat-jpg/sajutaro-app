@@ -315,7 +315,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
 /* ───────────── 타로 ───────────── */
 .tarot-stage { margin-bottom: 16px; }
 .stage-hint { font-size: .88em; color: var(--gold); margin-bottom: 10px; }
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; }
 .card-back {
   position: relative; aspect-ratio: 2 / 3.25; border-radius: 10px; cursor: pointer;
   border: 1px solid #6b5533;
@@ -489,7 +489,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
   .view.showing-result .result-panel { display: block; }
   .back-btn { display: inline-flex; }
   .pillar .p-stem, .pillar .p-branch { font-size: 1.28em; }
-  .card-grid { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; }
+  .card-grid { grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 5px; }
   .card-face { flex: 1 1 84px; max-width: none; }
   .card-face .cf-sym { font-size: 2em; }
   .history-view .panel.wide { max-width: none; }

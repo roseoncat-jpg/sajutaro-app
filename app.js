@@ -990,8 +990,8 @@
     const hint = el('p', 'stage-hint', `카드 ${n}장을 차례로 골라 주세요. (${st.picked.length}/${n})`);
     box.appendChild(hint);
     const grid = el('div', 'card-grid');
-    // 앞쪽 24장만 보여 주고, 고를 때마다 자리를 채운다 (폰에서 너무 길지 않게)
-    st.deck.slice(0, 18).forEach((card, i) => {
+    // 78장 전체를 화면에 펼쳐 원하는 카드를 직접 고를 수 있게 한다
+    st.deck.forEach((card, i) => {
       const b = el('button', 'card-back');
       b.type = 'button';
       b.setAttribute('aria-label', `카드 ${i + 1}`);
