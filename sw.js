@@ -3,7 +3,7 @@
  * AI 답변은 저장하지 않습니다. (API 요청은 캐시하지 않고 그대로 서버로 보냅니다)
  * 앱을 고친 뒤에는 아래 VERSION 글자를 바꿔 주세요. 그래야 새 파일로 바뀝니다.
  */
-const VERSION = 'sajutaro-v2.3.17';
+const VERSION = 'sajutaro-v2.3.18';
 const SHELL = [
   './',
   './index.html',
@@ -25,6 +25,10 @@ const SHELL = [
   './assets/landing/tarot.webp',
   './assets/landing/plum.webp',
   './assets/landing/moon.webp',
+  './assets/covers/plum_ivory.webp',
+  './assets/covers/peony_gold.webp',
+  './assets/covers/navy_astrolabe.webp',
+  './assets/covers/mint_cranes.webp',
 ];
 
 self.addEventListener('install', (event) => {

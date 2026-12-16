@@ -33,8 +33,12 @@
     { id: 'system', name: '기기 기본', stack: "system-ui,-apple-system,'Segoe UI','Malgun Gothic',sans-serif", note: '설치된 폰트 그대로' },
   ];
 
-  /* 기본 제공 표지 6종 — 고급 인쇄물 느낌의 그라데이션과 색 배합 */
+  /* 기본 제공 표지 10종 — 일러스트 4종 + 고급 인쇄물 느낌의 그라데이션과 색 배합 */
   const COVERS = [
+    { id: 'plum_ivory', name: '금박 매화', img: 'assets/covers/plum_ivory.webp', bg: 'radial-gradient(110% 85% at 50% 15%, #fbf5e6 0%, #f1e4c9 52%, #e2cfa8 100%)', ink: '#32261a', point: '#9a732a', dark: false, sub: '한지·금박 매화' },
+    { id: 'peony_gold', name: '모란과 금빛 양', img: 'assets/covers/peony_gold.webp', bg: 'radial-gradient(110% 85% at 50% 15%, #fff3eb 0%, #f7d9c9 55%, #ebc0aa 100%)', ink: '#3c211b', point: '#b25838', dark: false, sub: '모란꽃·금박' },
+    { id: 'navy_astrolabe', name: '네이비 혼천의', img: 'assets/covers/navy_astrolabe.webp', bg: 'radial-gradient(130% 100% at 50% 18%, #1d2f4f 0%, #101b33 60%, #091020 100%)', ink: '#f2d9a6', point: '#e2b768', dark: true, sub: '남색·천문도' },
+    { id: 'mint_cranes', name: '연옥 민트 쌍학', img: 'assets/covers/mint_cranes.webp', bg: 'linear-gradient(180deg, #dff0ea 0%, #eef7f3 60%, #f5faf7 100%)', ink: '#1e3a34', point: '#4f7d70', dark: false, sub: '민트·금박 해' },
     { id: 'hanji', name: '한지', bg: 'radial-gradient(110% 85% at 50% 15%, #fbf5e6 0%, #f1e4c9 52%, #e2cfa8 100%)', ink: '#32261a', point: '#9a732a', dark: false, sub: '전통 한지' },
     { id: 'blackgold', name: '먹과 금', bg: 'radial-gradient(130% 100% at 50% 18%, #2e241b 0%, #191310 55%, #0d0a09 100%)', ink: '#f2d9a6', point: '#e2b768', dark: true, sub: '검정·금' },
     { id: 'watercolor', name: '로즈 살구', bg: 'radial-gradient(120% 100% at 20% 14%, #fff1ec 0%, #f7d6cb 52%, #e8b8aa 100%)', ink: '#462826', point: '#b36258', dark: false, sub: '분홍·로즈골드' },
@@ -119,11 +123,12 @@
     const scrim = lightText
       ? 'linear-gradient(180deg, rgba(0,0,0,.32) 0%, rgba(0,0,0,.10) 36%, rgba(0,0,0,.46) 100%)'
       : 'linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.04) 36%, rgba(255,255,255,.32) 100%)';
-    const style = custom
-      ? `background-image:${scrim}, url('${custom.data}');background-size:cover;background-position:center;background-repeat:no-repeat;`
+    const bgImg = custom ? custom.data : (preset && preset.img);
+    const style = bgImg
+      ? `background-image:${scrim}, url('${bgImg}');background-size:cover;background-position:center;background-repeat:no-repeat;`
       : `background-image:${scrim}, ${preset ? preset.bg : 'linear-gradient(160deg,#fbf5e6,#e2cfa8)'};background-size:cover;`;
     return {
-      isImage: !!custom, preset, custom, ink, point, lightText, scrim, style,
+      isImage: !!bgImg, preset, custom, ink, point, lightText, scrim, style,
       shadow: lightText ? '0 2px 14px rgba(0,0,0,.55)' : '0 1px 8px rgba(255,255,255,.45)',
       panel: lightText ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.36)',
       line: lightText ? 'rgba(242,217,166,.38)' : 'rgba(138,106,42,.34)',

@@ -1785,7 +1785,7 @@
   /* 표지 갤러리 — 기본 6종 + 내가 올린 표지. 분석지 화면과 브랜드 화면이 같은 목록을 본다 */
   function coverItems() {
     const b = window.Brand.normalize(state.settings.brand);
-    const base = window.Brand.COVERS.map((c) => ({ id: c.id, name: c.name, bg: c.bg, builtin: true }));
+    const base = window.Brand.COVERS.map((c) => ({ id: c.id, name: c.name, bg: c.bg, img: c.img || '', builtin: true }));
     const mine = (b.covers || []).map((c) => ({ id: c.id, name: c.name, img: c.data }));
     return base.concat(mine);
   }
