@@ -2568,6 +2568,7 @@
     $('#landingStrengthsWrap').hidden = !s.showStrengths;
     $('#landingReviewsWrap').hidden = !s.showReviews;
     renderLandingHeroes();
+    renderLandingFonts();
     renderLandingProducts();
     renderLandingStrengths();
     renderLandingReviews();
@@ -2594,6 +2595,22 @@
       msg.textContent = s.heroImg
         ? '내 사진을 대표 이미지로 쓰고 있어요. 내보내는 파일 안에도 함께 들어갑니다. (이 기기에만 저장)'
         : '그림을 눌러 고르세요. 내보내는 파일 안에 그림이 함께 들어갑니다.';
+    }
+  }
+
+  function renderLandingFonts() {
+    const s = landingSpec();
+    const box = $('#landingFonts');
+    if (!box) return;
+    const cur = window.Landing.fontOf(s.fontId);
+    box.innerHTML = window.Landing.FONTS.map((f) => `<button type="button" class="lp-font" role="radio"
+        data-font="${esc(f.id)}" aria-checked="${f.id === cur.id}" title="${esc(f.name)} · ${esc(f.tag)}">
+        <b style="font-family:${f.stack}">${esc(f.name)}</b><span>${esc(f.tag)}</span>
+      </button>`).join('');
+    const sample = $('#landingFontSample');
+    if (sample) {
+      sample.style.fontFamily = cur.stack;
+      sample.textContent = s.headline || window.Landing.DEFAULTS.headline;
     }
   }
 
@@ -2654,6 +2671,12 @@
   function setLandingContact(id) {
     landingSpec().contact = window.Landing.contactOf(id).id;
     syncLandingContact();
+    onLandingChange();
+  }
+
+  function setLandingFont(id) {
+    landingSpec().fontId = window.Landing.fontOf(id).id;
+    renderLandingFonts();
     onLandingChange();
   }
 
@@ -2721,7 +2744,7 @@
     const note = $('#landingPreviewNote');
     if (note) {
       note.textContent = sum.hasLink
-        ? `신청 버튼을 누르면 ${sum.contact} 으로 갑니다. (${sum.cta}) · ${sum.hero} · 상품 ${sum.products}개`
+        ? `신청 버튼을 누르면 ${sum.contact} 으로 갑니다. (${sum.cta}) · ${sum.hero} · ${sum.font} · 상품 ${sum.products}개`
         : `아직 신청 링크가 없어요. 아래 주소 칸에 ${sum.contact} 주소를 넣어야 버튼이 일합니다.`;
     }
   }
@@ -2750,7 +2773,7 @@
   /* ───────────── 랜딩페이지 기록 (상호·구성·문구) ─────────────
      대표 사진(data:image)은 기록마다 담으면 용량이 금방 차므로, 지금 쓰는 사진(sjt.landing)을 이어 쓴다. */
   function landingFingerprint(s) {
-    return [s.heroImg ? 'mine' : s.heroId, s.headline, s.sub, s.contact, s.link,
+    return [s.heroImg ? 'mine' : s.heroId, s.fontId, s.headline, s.sub, s.contact, s.link,
       (s.products || []).map((p) => `${p.name}~${p.price}`).join('|'),
       (s.strengths || []).map((x) => `${x.title}~${x.desc}`).join('|'),
       (s.reviews || []).map((x) => x.text).join('|'),
@@ -2772,6 +2795,7 @@
       heroId: s.heroId,
       heroMine: !!s.heroImg,
       headline: s.headline,
+      fontId: s.fontId,
       sub: s.sub,
       link: s.link,
       products: (s.products || []).map((p) => ({ name: p.name, price: p.price })),
@@ -3127,7 +3151,7 @@
 
     // ── 랜딩페이지 ──
     if ($('#landingHeadline')) {
-      $('#landingHeadline').addEventListener('input', () => { landingSpec().headline = $('#landingHeadline').value; onLandingChange(); });
+      $('#landingHeadline').addEventListener('input', () => { landingSpec().headline = $('#landingHeadline').value; renderLandingFonts(); onLandingChange(); });
       $('#landingSub').addEventListener('input', () => { landingSpec().sub = $('#landingSub').value; onLandingChange(); });
       $('#landingLink').addEventListener('input', () => { landingSpec().link = $('#landingLink').value.trim(); onLandingChange(); });
       $('#landingAccount').addEventListener('input', () => { landingSpec().account = $('#landingAccount').value; onLandingChange(); });
@@ -3198,6 +3222,11 @@
       $('#landingContact').addEventListener('click', (e) => {
         const b = e.target.closest('[data-contact]');
         if (b) setLandingContact(b.dataset.contact);
+      });
+
+      $('#landingFonts').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-font]');
+        if (b) setLandingFont(b.dataset.font);
       });
 
       $('#landingHeroes').addEventListener('click', (e) => {

@@ -86,6 +86,39 @@
     },
   ];
 
+  /*
+   * 글자체 4종 — 고운바탕을 기본으로, 책 같은 명조와 깔끔한 고딕까지.
+   *  · stack: 내보내는 파일의 font-family. 앞 글자체가 없으면 다음 글자체로 넘어간다.
+   *  · tag: 고르는 화면에 함께 보이는 짧은 설명.
+   *  · 넷 다 Google Fonts 에 있어, 내보내는 파일 <head> 에 한 번에 걸어 둔다 (FONT_LINK).
+   */
+  const FONTS = [
+    {
+      id: 'gowun', name: '고운바탕', tag: '기본 · 감성 명조',
+      stack: "'Gowun Batang', 'Nanum Myeongjo', 'Noto Serif KR', 'Batang', serif",
+    },
+    {
+      id: 'nanum', name: '나눔명조', tag: '정갈한 명조',
+      stack: "'Nanum Myeongjo', 'Gowun Batang', 'Batang', serif",
+    },
+    {
+      id: 'noto', name: '본명조', tag: '묵직한 책자',
+      stack: "'Noto Serif KR', 'Gowun Batang', 'Batang', serif",
+    },
+    {
+      id: 'gothic', name: '깔끔한 고딕', tag: '산뜻한 안내문',
+      stack: "'Noto Sans KR', 'Pretendard', 'Malgun Gothic', sans-serif",
+    },
+  ];
+
+  /* 내보내는 파일 <head> 에 넣는 글꼴 주소 — 네 글자체를 한 번에 받아 둔다 */
+  const FONT_LINK = 'https://fonts.googleapis.com/css2?'
+    + 'family=Gowun+Batang:wght@400;700'
+    + '&family=Nanum+Myeongjo:wght@400;700;800'
+    + '&family=Noto+Sans+KR:wght@400;500;700'
+    + '&family=Noto+Serif+KR:wght@400;600;700'
+    + '&display=swap';
+
   const MAX_PRODUCTS = 3;
   const MIN_PRODUCTS = 2;
 
@@ -94,6 +127,7 @@
     sub: '사주와 타로로 지금의 흐름을 짚고,\n오늘 바로 해 볼 일을 함께 찾습니다.',
     heroId: 'hanok',
     heroImg: '',
+    fontId: 'gowun',
     products: [
       { name: '종합 사주 리포트', desc: '성격·재물·직업·애정·건강을 여덟 글자로 한 번에. 분석지 한 권으로 정리해 보내 드립니다.', price: 39000 },
       { name: '1:1 심층 상담', desc: '전화나 카카오톡으로 고민 하나를 끝까지 짚고 갑니다.', price: 59000 },
@@ -142,6 +176,10 @@
     return HEROES.find((h) => h.id === id) || HEROES[0];
   }
 
+  function fontOf(id) {
+    return FONTS.find((f) => f.id === id) || FONTS[0];
+  }
+
   function contactOf(id) {
     return CONTACTS.find((c) => c.id === id) || CONTACTS[0];
   }
@@ -182,6 +220,7 @@
       sub: clip(src.sub, 130) || (fresh ? d.sub : ''),
       heroId: heroImg ? (src.heroId || d.heroId) : heroOf(src.heroId).id,
       heroImg,
+      fontId: fontOf(src.fontId).id,
       products,
       strengths,
       showStrengths: src.showStrengths !== false,
@@ -239,14 +278,17 @@
   }
 
   /* ─────────────── 스타일 (파일 안에 그대로 들어감) ─────────────── */
-  function css(accent, btnInk) {
+  function css(accent, btnInk, stack) {
+    const font = stack || FONTS[0].stack;
     return [
-      ':root{--ink:#241d24;--sub:#5f545c;--line:#e7dccd;--paper:#fdfaf4;--card:#fff;--accent:' + accent + ';--btn-ink:' + btnInk + ';}',
+      ':root{--ink:#241d24;--sub:#5f545c;--line:#e7dccd;--paper:#fdfaf4;--card:#fff;--accent:' + accent + ';--btn-ink:' + btnInk + ';--font:' + font + ';}',
       '*{box-sizing:border-box}',
       'html{-webkit-text-size-adjust:100%}',
       'body{margin:0;background:var(--paper);color:var(--ink);line-height:1.72;',
-      "font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕','Noto Sans KR',sans-serif;",
+      'font-family:var(--font);',
       'font-size:16px;word-break:keep-all;overflow-wrap:anywhere}',
+      /* 고른 글자체가 제목·카드·버튼까지 그대로 이어지게 한 번 더 못박는다 */
+      '.hero h1,.hero .eyebrow,.hero .lede,.btn-cta,.sec h2,.pname,.pprice,.card b,blockquote p,.steps b,.acct span,footer b{font-family:var(--font);}',
       'a{color:inherit}',
       '.wrap{width:100%;max-width:760px;margin:0 auto;padding:0 20px}',
       /* 대표 이미지 */
@@ -327,6 +369,7 @@
     const href = link || '#apply';
     const accent = b.point;
     const btnInk = luminance(accent) > 0.62 ? '#241d24' : '#ffffff';
+    const font = fontOf(s.fontId);
     const o = opts || {};
     const title = (b.name + ' · ' + s.headline).slice(0, 70);
     // '상담사'는 닉네임을 정하지 않은 기본값 — 이름 뒤 조사가 어색해지지 않게 나눈다
@@ -397,7 +440,11 @@
       '<title>' + esc(title) + '</title>',
       '<meta name="description" content="' + esc((s.sub || b.name + ' 사주·타로 상담').replace(/\n/g, ' ')) + '">',
       '<meta name="theme-color" content="#fdfaf4">',
-      '<style>\n' + css(accent, btnInk) + '\n</style>',
+      /* 고른 글자체를 받아 오는 주소 — 인터넷이 없으면 아래 대체 글자체로 보인다 */
+      '<link rel="preconnect" href="https://fonts.googleapis.com">',
+      '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+      '<link rel="stylesheet" href="' + FONT_LINK + '">',
+      '<style>\n' + css(accent, btnInk, font.stack) + '\n</style>',
       '</head>',
       '<body>',
       '<header class="hero" style="' + plan.style + 'color:' + plan.ink + '">',
@@ -435,6 +482,7 @@
       link: normLink(s.link),
       hasLink: !!normLink(s.link),
       hero: s.heroImg ? '내 사진' : heroOf(s.heroId).name,
+      font: fontOf(s.fontId).name,
     };
   }
 
@@ -507,8 +555,8 @@
   }
 
   const Landing = {
-    HEROES, CONTACTS, DEFAULTS, MAX_PRODUCTS, MIN_PRODUCTS,
-    normalize, heroOf, heroPlan, contactOf, normLink, fmtPrice, priceOf, buildHTML, summary, readImage, luminance, heroDataURL,
+    HEROES, CONTACTS, FONTS, FONT_LINK, DEFAULTS, MAX_PRODUCTS, MIN_PRODUCTS,
+    normalize, heroOf, heroPlan, fontOf, contactOf, normLink, fmtPrice, priceOf, buildHTML, summary, readImage, luminance, heroDataURL,
   };
   root.Landing = Landing;
   if (typeof module !== 'undefined' && module.exports) module.exports = Landing;
