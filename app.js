@@ -1582,6 +1582,8 @@
     if (!spec.sub && rec.sub) spec.sub = rec.sub;
     if (!spec.link && rec.link) spec.link = rec.link;
     if (!Array.isArray(spec.products) && Array.isArray(rec.products) && rec.products.length) spec.products = rec.products;
+    if (typeof spec.showNav !== 'boolean' && typeof rec.showNav === 'boolean') spec.showNav = rec.showNav;
+    if (!Array.isArray(spec.navItems) && Array.isArray(rec.navItems) && rec.navItems.length) spec.navItems = rec.navItems;
     landingState.spec = window.Landing.normalize(spec, landingBrand());
     store.set(K.landing, landingState.spec);
     syncLandingForm();
@@ -2565,13 +2567,16 @@
     $('#landingSub').value = s.sub;
     $('#landingAccount').value = s.account;
     $('#landingLink').value = s.link;
+    $('#landingShowNav').checked = s.showNav;
     $('#landingShowStrengths').checked = s.showStrengths;
     $('#landingShowReviews').checked = s.showReviews;
+    $('#landingNavWrap').hidden = !s.showNav;
     $('#landingStrengthsWrap').hidden = !s.showStrengths;
     $('#landingReviewsWrap').hidden = !s.showReviews;
     renderLandingHeroes();
     renderLandingFonts();
     renderLandingProducts();
+    renderLandingNav();
     renderLandingStrengths();
     renderLandingReviews();
     syncLandingContact();
@@ -2658,6 +2663,26 @@
       </div>`).join('');
   }
 
+  function renderLandingNav() {
+    const s = landingSpec();
+    const box = $('#landingNavItems');
+    if (!box) return;
+    box.innerHTML = s.navItems.map((x, i) => `<div class="lp-line lp-navrow" data-i="${i}">
+        <input class="lp-nvn" data-k="name" type="text" maxlength="20" value="${esc(x.name)}" placeholder="메뉴 이름 (예: 상담 후기)" aria-label="메뉴 ${i + 1} 이름" />
+        <input class="lp-nvl" data-k="link" type="text" maxlength="300" value="${esc(x.link)}" placeholder="연결 주소 (예: #reviews 또는 https://...)" spellcheck="false" aria-label="메뉴 ${i + 1} 연결 주소" />
+      </div>`).join('');
+    const add = $('#landingAddNav');
+    const del = $('#landingDelNav');
+    const msg = $('#landingNavMsg');
+    if (add) add.disabled = s.navItems.length >= window.Landing.MAX_NAV;
+    if (del) del.disabled = s.navItems.length <= window.Landing.MIN_NAV;
+    if (msg) {
+      msg.textContent = s.navItems.length >= window.Landing.MAX_NAV
+        ? '메뉴 5개까지 넣을 수 있어요. 지금은 가득 찼어요.'
+        : '메뉴는 1~5개까지 넣을 수 있어요.';
+    }
+  }
+
   function syncLandingContact() {
     const s = landingSpec();
     const c = window.Landing.contactOf(s.contact);
@@ -2731,6 +2756,28 @@
       .then((data) => (data ? { [s.heroId]: data } : {}));
   }
 
+  /**
+   * 미리보기 iframe(srcdoc) 안에서는 #... 링크를 그냥 누르면 부모 앱 주소(index.html#...)로
+   * 넘어가 미리보기가 깨진다. 같은 페이지 안에서 부드럽게 그 칸으로 스크롤되도록 직접 잡는다.
+   * (내보낸 landing.html 파일은 브라우저가 그대로 처리하므로 이 손질이 필요 없다)
+   */
+  function wireLandingPreviewAnchors(f) {
+    try {
+      const d = f.contentDocument;
+      if (!d || d.__lpAnchors) return;
+      d.__lpAnchors = true;
+      d.addEventListener('click', (e) => {
+        const a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+        if (!a) return;
+        const id = decodeURIComponent(a.getAttribute('href').slice(1));
+        const target = id ? d.getElementById(id) : null;
+        e.preventDefault();
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        else if (!id) f.contentWindow.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    } catch (e) { /* 미리보기 문서를 건드릴 수 없는 환경이면 그냥 지나간다 */ }
+  }
+
   /** 미리보기 — 내보낼 파일과 같은 HTML 을 그대로 iframe 에 넣는다 */
   function paintLandingPreview() {
     const f = $('#landingFrame');
@@ -2738,10 +2785,11 @@
     const html = landingHTMLNow({ relative: true });
     let y = 0;
     try { y = f.contentWindow.scrollY || 0; } catch (e) { /* 아직 문서가 없을 때 */ }
+    f.addEventListener('load', () => {
+      wireLandingPreviewAnchors(f);
+      if (y) { try { f.contentWindow.scrollTo(0, y); } catch (e) {} }
+    }, { once: true });
     f.srcdoc = html;
-    if (y) {
-      f.addEventListener('load', () => { try { f.contentWindow.scrollTo(0, y); } catch (e) {} }, { once: true });
-    }
     const sum = window.Landing.summary(landingSpec(), landingBrand());
     const note = $('#landingPreviewNote');
     if (note) {
@@ -2779,7 +2827,8 @@
       (s.products || []).map((p) => `${p.name}~${p.price}`).join('|'),
       (s.strengths || []).map((x) => `${x.title}~${x.desc}`).join('|'),
       (s.reviews || []).map((x) => x.text).join('|'),
-      s.showStrengths ? '1' : '0', s.showReviews ? '1' : '0', s.account].join('::');
+      s.showStrengths ? '1' : '0', s.showReviews ? '1' : '0',
+      s.showNav ? '1' : '0', (s.navItems || []).map((x) => `${x.name}~${x.link}`).join('|'), s.account].join('::');
   }
 
   function saveLandingRecord(opts) {
@@ -2801,6 +2850,8 @@
       sub: s.sub,
       link: s.link,
       products: (s.products || []).map((p) => ({ name: p.name, price: p.price })),
+      showNav: s.showNav === true,
+      navItems: (s.navItems || []).map((x) => ({ name: x.name, link: x.link })),
       spec,
       summary: `${brand.name} 랜딩페이지 · 상품 ${(s.products || []).length}개 · ${c.name}`,
     };
@@ -3189,6 +3240,35 @@
         onLandingChange();
       });
 
+      $('#landingShowNav').addEventListener('change', (e) => {
+        landingSpec().showNav = e.target.checked;
+        $('#landingNavWrap').hidden = !e.target.checked;
+        onLandingChange();
+      });
+      $('#landingNavItems').addEventListener('input', (e) => {
+        const row = e.target.closest('.lp-line');
+        if (!row) return;
+        const i = Number(row.dataset.i);
+        const k = e.target.dataset.k;
+        const s = landingSpec();
+        if (!s.navItems[i] || !k) return;
+        s.navItems[i][k] = e.target.value;
+        onLandingChange();
+      });
+      $('#landingAddNav').addEventListener('click', () => {
+        const s = landingSpec();
+        if (s.navItems.length >= window.Landing.MAX_NAV) { toast('메뉴는 5개까지 넣을 수 있어요.'); return; }
+        s.navItems.push({ name: '', link: '' });
+        renderLandingNav();
+        onLandingChange();
+      });
+      $('#landingDelNav').addEventListener('click', () => {
+        const s = landingSpec();
+        if (s.navItems.length <= window.Landing.MIN_NAV) { toast('메뉴는 1개 이상 있어야 해요.'); return; }
+        s.navItems.pop();
+        renderLandingNav();
+        onLandingChange();
+      });
       $('#landingShowStrengths').addEventListener('change', (e) => {
         landingSpec().showStrengths = e.target.checked;
         $('#landingStrengthsWrap').hidden = !e.target.checked;

@@ -912,7 +912,9 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 .lp-prod input, .lp-prod textarea, .lp-line input, .lp-line textarea { margin-bottom: 6px; font-size: .94em; }
 .lp-prod input:last-child, .lp-line input:last-child, .lp-line textarea:last-child { margin-bottom: 0; }
 .lp-pprice { font-variant-numeric: tabular-nums; }
-.lp-strengths, .lp-reviews { display: grid; gap: 10px; }
+.lp-strengths, .lp-reviews, .lp-navs { display: grid; gap: 10px; }
+.lp-navrow .lp-nvn { font-weight: 700; }
+.lp-navrow .lp-nvl { font-size: .88em; }
 .lp-line { border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; background: rgba(23, 17, 28, .45); }
 .lp-line.lp-rev textarea { min-height: 62px; }
 .lp-toggles { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }

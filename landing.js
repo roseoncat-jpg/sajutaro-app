@@ -121,6 +121,19 @@
 
   const MAX_PRODUCTS = 3;
   const MIN_PRODUCTS = 2;
+  const MAX_NAV = 5;
+  const MIN_NAV = 1;
+
+  /*
+   * 상단 메뉴바 — 체크를 켜면 바로 쓸 수 있는 기본 메뉴 3개.
+   *  · 연결 주소에 #... 를 적으면 같은 페이지 안의 칸으로, https://... 를 적으면 바깥으로 간다.
+   *  · 기본 메뉴에는 개인 실명·상호를 넣지 않는다.
+   */
+  const DEFAULT_NAV = [
+    { name: '상담 상품', link: '#products' },
+    { name: '강점 소개', link: '#strengths' },
+    { name: '상담 신청', link: '#apply' },
+  ];
 
   const DEFAULTS = {
     headline: '막힌 곳을 알면, 하루가 가벼워집니다',
@@ -145,6 +158,8 @@
       { who: '20대 여성 · 궁합 상담', text: '좋다 나쁘다로 끝내지 않고, 서로 어디서 부딪히는지 말해 주셔서 마음이 편해졌습니다.' },
     ],
     showReviews: false,
+    showNav: false,
+    navItems: DEFAULT_NAV,
     contact: 'kakao',
     link: '',
     account: '',
@@ -184,6 +199,38 @@
     return CONTACTS.find((c) => c.id === id) || CONTACTS[0];
   }
 
+  /**
+   * 상단 메뉴 연결 주소를 살핀다.
+   *  · #...   → 같은 페이지 앵커 (새 창 아님)
+   *  · http(s)://... → 바깥 주소 (새 창·noopener noreferrer)
+   *  · 그 밖의 스킴(javascript: · data: 등)이나 빈 칸 · 공백 섞인 주소는 버린다.
+   */
+  function navHref(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return null;
+    if (s.charAt(0) === '#') {
+      return /^#[^\s"'<>]*$/.test(s) ? { href: s, blank: false } : null;
+    }
+    if (/^https?:\/\//i.test(s)) {
+      return /\s/.test(s) ? null : { href: s, blank: true };
+    }
+    return null;
+  }
+
+  /** 페이지에 실제로 그릴 메뉴 — 켜져 있고, 이름·주소가 모두 쓸 수 있는 것만 (최대 5개) */
+  function navList(spec) {
+    const s = spec || {};
+    if (s.showNav !== true) return [];
+    const out = [];
+    (Array.isArray(s.navItems) ? s.navItems : []).forEach((x) => {
+      const name = clip(x && x.name, 20);
+      const href = navHref(x && x.link);
+      if (!name || !href) return;
+      out.push({ name, href: href.href, blank: href.blank });
+    });
+    return out.slice(0, MAX_NAV);
+  }
+
   /** 주소에 http 가 없으면 https 를 붙인다. http/https/mailto/tel 만 통과. */
   function normLink(v) {
     let s = String(v == null ? '' : v).trim();
@@ -215,6 +262,11 @@
       text: clip(x && x.text, 160) || '',
     }));
     while (reviews.length < 3) reviews.push(Object.assign({}, d.reviews[reviews.length]));
+    const navItems = (Array.isArray(src.navItems) ? src.navItems : d.navItems).slice(0, MAX_NAV).map((x) => ({
+      name: clip(x && x.name, 20),
+      link: clip(x && x.link, 300),
+    }));
+    while (navItems.length < MIN_NAV) navItems.push(Object.assign({}, d.navItems[navItems.length % d.navItems.length]));
     return {
       headline: clip(src.headline, 44) || d.headline,
       sub: clip(src.sub, 130) || (fresh ? d.sub : ''),
@@ -226,6 +278,8 @@
       showStrengths: src.showStrengths !== false,
       reviews,
       showReviews: src.showReviews === true,
+      showNav: src.showNav === true,
+      navItems,
       contact: CONTACTS.some((c) => c.id === src.contact) ? src.contact : d.contact,
       link: clip(src.link, 300),
       account: clip(src.account, 60),
@@ -278,12 +332,25 @@
   }
 
   /* ─────────────── 스타일 (파일 안에 그대로 들어감) ─────────────── */
-  function css(accent, btnInk, stack) {
+  function css(accent, btnInk, stack, withNav) {
     const font = stack || FONTS[0].stack;
+    const navCss = withNav ? [
+      /* 상단 메뉴바 — 맨 위에 붙어 따라오고, 좁은 화면에서는 알약처럼 줄바꿈된다 */
+      'html{scroll-padding-top:64px}',
+      '.lp-nav{position:sticky;top:0;z-index:20;background:rgba(253,250,244,.94);border-bottom:1px solid var(--line);',
+      '-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}',
+      '.lp-nav-inner{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 4px;padding:8px 12px}',
+      '.lp-nav a{display:inline-block;padding:7px 13px;border-radius:999px;font-family:var(--font);font-size:14px;',
+      'line-height:1.35;font-weight:700;color:var(--ink);text-decoration:none;letter-spacing:-.01em;',
+      'border:1px solid transparent;white-space:nowrap}',
+      '.lp-nav a:hover,.lp-nav a:focus-visible{background:#f3ebdc;border-color:var(--line)}',
+      '@media(min-width:640px){.lp-nav-inner{gap:6px 6px;padding:10px 20px}.lp-nav a{font-size:15px;padding:8px 16px}}',
+    ] : [];
     return [
       ':root{--ink:#241d24;--sub:#5f545c;--line:#e7dccd;--paper:#fdfaf4;--card:#fff;--accent:' + accent + ';--btn-ink:' + btnInk + ';--font:' + font + ';}',
       '*{box-sizing:border-box}',
-      'html{-webkit-text-size-adjust:100%}',
+      'html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}',
+      ...navCss,
       'body{margin:0;background:var(--paper);color:var(--ink);line-height:1.72;',
       'font-family:var(--font);',
       'font-size:16px;word-break:keep-all;overflow-wrap:anywhere}',
@@ -374,6 +441,14 @@
     const title = (b.name + ' · ' + s.headline).slice(0, 70);
     // '상담사'는 닉네임을 정하지 않은 기본값 — 이름 뒤 조사가 어색해지지 않게 나눈다
     const who = b.counselor === '상담사' ? '상담사가' : esc(b.counselor) + ' 님이';
+    const navItems = navList(s);
+    const navHTML = navItems.length ? (
+      '<header class="lp-nav"><nav class="wrap lp-nav-inner" aria-label="페이지 메뉴">'
+      + navItems.map((n) => '<a href="' + esc(n.href) + '"'
+        + (n.blank ? ' target="_blank" rel="noopener noreferrer"' : '')
+        + '>' + esc(n.name) + '</a>').join('')
+      + '</nav></header>'
+    ) : '';
 
     const productHTML = s.products.map((p) => [
       '<li class="pcard">',
@@ -397,25 +472,25 @@
     ].join('')).join('\n');
 
     const sections = [];
-    sections.push('<section class="sec" id="apply"><div class="wrap">'
+    sections.push('<section class="sec" id="products"><div class="wrap">'
       + '<h2>상담 안내</h2>'
       + '<ul class="plist">\n' + productHTML + '\n</ul>'
       + '</div></section>');
 
     if (s.showStrengths && strengthHTML) {
-      sections.push('<section class="sec alt"><div class="wrap">'
+      sections.push('<section class="sec alt" id="strengths"><div class="wrap">'
         + '<h2>이렇게 봐 드립니다</h2>'
         + '<div class="grid3">\n' + strengthHTML + '\n</div>'
         + '</div></section>');
     }
     if (s.showReviews && reviewHTML) {
-      sections.push('<section class="sec"><div class="wrap">'
+      sections.push('<section class="sec" id="reviews"><div class="wrap">'
         + '<h2>상담 후기</h2>'
         + '<div class="quotes">\n' + reviewHTML + '\n</div>'
         + '</div></section>');
     }
 
-    sections.push('<section class="sec alt"><div class="wrap">'
+    sections.push('<section class="sec alt" id="apply"><div class="wrap">'
       + '<h2>신청은 이렇게</h2>'
       + '<ol class="steps">'
       + '<li><b>' + esc(c.step) + '</b><p>' + esc(c.stepNote || c.note) + '</p></li>'
@@ -431,7 +506,7 @@
       + '<a class="btn-cta" href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(c.cta) + '</a>'
       + '</div></section>');
 
-    return [
+    const out = [
       '<!DOCTYPE html>',
       '<html lang="ko">',
       '<head>',
@@ -444,9 +519,12 @@
       '<link rel="preconnect" href="https://fonts.googleapis.com">',
       '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
       '<link rel="stylesheet" href="' + FONT_LINK + '">',
-      '<style>\n' + css(accent, btnInk, font.stack) + '\n</style>',
+      '<style>\n' + css(accent, btnInk, font.stack, !!navHTML) + '\n</style>',
       '</head>',
       '<body>',
+    ];
+    if (navHTML) out.push(navHTML);
+    out.push(
       '<header class="hero" style="' + plan.style + 'color:' + plan.ink + '">',
       '<div class="hero-in">',
       '<p class="eyebrow">' + esc(b.name) + '</p>',
@@ -467,7 +545,8 @@
       '</div></footer>',
       '</body>',
       '</html>',
-    ].join('\n');
+    );
+    return out.join('\n');
   }
 
   /* ─────────────── 미리보기용 요약 ─────────────── */
@@ -483,6 +562,8 @@
       hasLink: !!normLink(s.link),
       hero: s.heroImg ? '내 사진' : heroOf(s.heroId).name,
       font: fontOf(s.fontId).name,
+      showNav: s.showNav === true,
+      nav: navList(s).length,
     };
   }
 
@@ -555,8 +636,8 @@
   }
 
   const Landing = {
-    HEROES, CONTACTS, FONTS, FONT_LINK, DEFAULTS, MAX_PRODUCTS, MIN_PRODUCTS,
-    normalize, heroOf, heroPlan, fontOf, contactOf, normLink, fmtPrice, priceOf, buildHTML, summary, readImage, luminance, heroDataURL,
+    HEROES, CONTACTS, FONTS, FONT_LINK, DEFAULTS, MAX_PRODUCTS, MIN_PRODUCTS, MAX_NAV, MIN_NAV, DEFAULT_NAV,
+    normalize, heroOf, heroPlan, fontOf, contactOf, normLink, navHref, navList, fmtPrice, priceOf, buildHTML, summary, readImage, luminance, heroDataURL,
   };
   root.Landing = Landing;
   if (typeof module !== 'undefined' && module.exports) module.exports = Landing;
