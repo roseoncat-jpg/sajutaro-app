@@ -2804,7 +2804,7 @@
   }
 
   /* ────────────────────────── 타로 배열 고르기 (4종 확장) ────────────────────────── */
-  const SPREAD_ORDER = ['one', 'three', 'celtic', 'choice', 'love', 'path'];
+  const SPREAD_ORDER = ['one', 'three', 'love', 'reunion', 'inner', 'money', 'career', 'monthly', 'path', 'choice', 'celtic'];
 
   function spreadOfId(id) { return window.Tarot.SPREADS[id] || window.Tarot.SPREADS.three; }
 
@@ -2995,6 +2995,7 @@
     $('#tarotBack').addEventListener('click', () => hideResult('tarot'));
     $('#tarotCopy').addEventListener('click', () => copyAnswer('tarot'));
     $('#tarotCopyAll').addEventListener('click', () => copyAnswer('tarot'));
+    $('#tarotPdf').addEventListener('click', () => printTarotResult('tarot'));
     $('#tarotSave').addEventListener('click', async () => { await saveRecord('tarot'); if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
     $('#tarotFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -3012,7 +3013,9 @@
     $('#mixedBack').addEventListener('click', () => hideResult('mixed'));
     $('#mixedCopy').addEventListener('click', () => copyAnswer('mixed'));
     $('#mixedCopyAll').addEventListener('click', () => copyAnswer('mixed'));
+    $('#mixedPdf').addEventListener('click', () => printTarotResult('mixed'));
     $('#mixedSave').addEventListener('click', async () => { await saveRecord('mixed'); if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
+    initTimer();
     $('#mixedFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const v = $('#mixedFollow').value.trim();
@@ -3658,6 +3661,154 @@
       });
       $('.top-actions').appendChild(b);
     });
+  }
+
+  /* ────────────────────────── 타로/통합 결과 PDF 저장 ────────────────────────── */
+  function printTarotResult(mode) {
+    const st = mode === 'tarot' ? state.tarot : state.mixed;
+    if (!st || !st.answer) { toast('먼저 풀이를 완성해 주세요.'); return; }
+    const b = window.Brand.normalize(state.settings.brand);
+    const view = st.spreadView || st.spread;
+    const title = (view && view.name) || '타로 상담 리포트';
+    const sheet = $('#tarotPrintSheet');
+    if (!sheet) return;
+    const cardsHtml = (st.drawn || []).map((d, i) => {
+      const pos = (view && view.positions && view.positions[i]) ? view.positions[i].name : `${i + 1}번`;
+      return `<div class="tps-card${d.reversed ? ' rev' : ''}">
+        <img src="${esc(cardImage(d.card))}" alt="${esc(d.card.name)}" />
+        <div class="tps-card-pos">${esc(pos)}</div>
+        <div class="tps-card-name">${esc(d.card.name)}${d.reversed ? ' (역)' : ''}</div>
+      </div>`;
+    }).join('');
+    const storyHtml = (st.story || st.question)
+      ? `<div class="tps-story">${st.story ? `<div><b>사연:</b> ${esc(st.story)}</div>` : ''}${st.question ? `<div><b>질문:</b> ${esc(st.question)}</div>` : ''}</div>`
+      : '';
+    const followHtml = (st.followups || []).length
+      ? `<div class="tps-follow">${st.followups.map((f) => `<div class="tps-follow-q">Q. ${esc(f.q)}</div><div class="tps-body">${renderMD(f.a || '')}</div>`).join('')}</div>`
+      : '';
+    const today = new Date().toLocaleDateString('ko-KR');
+    sheet.innerHTML = `
+      <div class="tps-head">
+        <div>
+          <div class="tps-brand">${esc(b.name || '운명상담실')}${b.counselor ? ' · ' + esc(b.counselor) : ''}</div>
+          <h1 class="tps-title">${esc(title)}</h1>
+        </div>
+        <div class="tps-meta">${esc(today)}</div>
+      </div>
+      ${storyHtml}
+      ${cardsHtml ? `<div class="tps-cards">${cardsHtml}</div>` : ''}
+      <div class="tps-body">${renderMD(st.answer)}</div>
+      ${followHtml}`;
+    document.body.classList.add('tarot-printing');
+    const cleanup = () => { document.body.classList.remove('tarot-printing'); window.removeEventListener('afterprint', cleanup); };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(() => { window.print(); setTimeout(cleanup, 1200); }, 180);
+  }
+
+  /* ────────────────────────── 상담 타이머 ────────────────────────── */
+  function initTimer() {
+    const btn = $('#btnTimer');
+    const pop = $('#timerPop');
+    const disp = $('#timerDisplay');
+    const clock = $('#timerClock');
+    const stateText = $('#timerStateText');
+    const inp = $('#timerMinInput');
+    const toggleBtn = $('#timerToggle');
+    if (!btn || !pop) return;
+
+    let totalSec = 10 * 60;
+    let leftSec = totalSec;
+    let iv = null;
+
+    function fmt(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function beep() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC();
+        [0, 0.28, 0.56].forEach((offset) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 880;
+          g.gain.setValueAtTime(0.12, ctx.currentTime + offset);
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.22);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(ctx.currentTime + offset);
+          osc.stop(ctx.currentTime + offset + 0.23);
+        });
+      } catch (_) {}
+    }
+
+    function paint() {
+      const t = fmt(leftSec);
+      if (disp) disp.textContent = t;
+      if (clock) clock.textContent = t;
+      btn.classList.toggle('running', !!iv);
+      btn.classList.toggle('done', !iv && leftSec === 0);
+      if (stateText) stateText.textContent = iv ? '진행 중' : (leftSec === 0 ? '시간 종료' : '대기 중');
+      if (toggleBtn) toggleBtn.textContent = iv ? '⏸ 일시정지' : '▶ 시작';
+    }
+
+    function stop() {
+      if (iv) { clearInterval(iv); iv = null; }
+      paint();
+    }
+
+    function setMinutes(min) {
+      const m = Math.max(1, Math.min(180, Math.round(Number(min) || 10)));
+      stop();
+      totalSec = m * 60;
+      leftSec = totalSec;
+      if (inp) inp.value = String(m);
+      paint();
+    }
+
+    btn.addEventListener('click', () => {
+      const open = pop.hidden;
+      pop.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    });
+    const closeBtn = $('#timerClose');
+    if (closeBtn) closeBtn.addEventListener('click', () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); });
+
+    $$('.timer-preset', pop).forEach((p) => {
+      p.addEventListener('click', () => setMinutes(p.dataset.min));
+    });
+    const minusBtn = $('#timerMinus');
+    const plusBtn = $('#timerPlus');
+    if (minusBtn) minusBtn.addEventListener('click', () => setMinutes((Number(inp.value) || 10) - 1));
+    if (plusBtn) plusBtn.addEventListener('click', () => setMinutes((Number(inp.value) || 10) + 1));
+    if (inp) inp.addEventListener('change', () => setMinutes(inp.value));
+
+    if (toggleBtn) toggleBtn.addEventListener('click', () => {
+      if (iv) { stop(); return; }
+      if (leftSec <= 0) leftSec = totalSec;
+      iv = setInterval(() => {
+        if (leftSec > 0) leftSec--;
+        paint();
+        if (leftSec === 0) {
+          stop();
+          beep();
+          toast('⏱️ 설정한 상담 시간이 끝났어요!');
+        }
+      }, 1000);
+      paint();
+    });
+
+    const resetBtn = $('#timerReset');
+    if (resetBtn) resetBtn.addEventListener('click', () => {
+      stop();
+      leftSec = totalSec;
+      paint();
+    });
+
+    paint();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

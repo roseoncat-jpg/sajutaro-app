@@ -1890,6 +1890,66 @@
         { key: 'advice', name: '⑦ 조언', field: 'advice', how: '두 갈래 가운데 기울어진 쪽과, 고르기 전에 확인할 것 하나.' },
       ],
     },
+    reunion: {
+      id: 'reunion',
+      name: '재회 · 연락운',
+      desc: '헤어진 이유와 상대의 지금 마음, 다시 연락이 닿을 흐름을 네 장으로 봅니다.',
+      cards: 4,
+      positions: [
+        { key: 'past', name: '① 헤어진 원인·남은 끈', field: 'love', how: '두 사람이 멀어진 진짜 이유와 아직 남아 있는 감정선.' },
+        { key: 'other', name: '② 상대의 지금 마음', field: 'feelings', how: '상대방의 현재 감정과 미련·망설임. 가능성으로만 말한다.' },
+        { key: 'contact', name: '③ 연락·만남의 흐름', field: 'love', how: '앞으로 연락이 닿거나 다시 마주칠 흐름과 시기.' },
+        { key: 'advice', name: '④ 재회 조언', field: 'advice', how: '먼저 움직여도 될지, 기다리며 무엇을 바꿀지 구체적으로.' },
+      ],
+    },
+    inner: {
+      id: 'inner',
+      name: '속마음 · 겉마음',
+      desc: '상대방의 겉모습과 진짜 속마음, 앞으로의 태도를 네 장으로 봅니다.',
+      cards: 4,
+      positions: [
+        { key: 'self', name: '① 내가 보는 상대', field: 'love', how: '내담자가 지금 상대를 어떻게 느끼고 기대하고 있는지.' },
+        { key: 'outer', name: '② 상대의 겉모습', field: 'feelings', how: '겉으로 드러내는 말과 행동, 표정 뒤에 깔린 태도.' },
+        { key: 'inner', name: '③ 진짜 속마음', field: 'feelings', how: '말하지 않고 숨겨 둔 본심. 가능성과 신호 중심으로 말한다.' },
+        { key: 'advice', name: '④ 관계의 다음 흐름', field: 'advice', how: '두 사람 사이가 풀리거나 가까워지려면 필요한 태도.' },
+      ],
+    },
+    money: {
+      id: 'money',
+      name: '재물 · 금전운',
+      desc: '돈의 흐름과 새는 곳, 들어올 기회와 지키는 법을 네 장으로 봅니다.',
+      cards: 4,
+      positions: [
+        { key: 'present', name: '① 지금 돈의 흐름', field: 'money', how: '현재 금전 상황과 수입·지출의 균형.' },
+        { key: 'leak', name: '② 막히거나 새는 곳', field: 'money', how: '돈이 모이지 않거나 결정이 막히는 지점.' },
+        { key: 'chance', name: '③ 들어올 기회', field: 'money', how: '새 수입원, 제안, 투자·계약에서 살펴볼 기회.' },
+        { key: 'advice', name: '④ 금전운 조언', field: 'advice', how: '이번 달부터 실천할 돈 관리와 움직일 타이밍.' },
+      ],
+    },
+    career: {
+      id: 'career',
+      name: '직장 · 이직운',
+      desc: '지금 일의 흐름과 남았을 때, 옮겼을 때의 결과를 네 장으로 봅니다.',
+      cards: 4,
+      positions: [
+        { key: 'present', name: '① 지금 일·직장', field: 'career', how: '현재 맡은 일과 조직 안에서의 위치.' },
+        { key: 'stay', name: '② 남았을 때의 흐름', field: 'career', how: '지금 자리를 지켰을 때 이어질 변화와 얻는 것.' },
+        { key: 'move', name: '③ 옮기거나 새로 시작', field: 'career', how: '이직·전환을 택했을 때 열리는 기회와 부담.' },
+        { key: 'advice', name: '④ 커리어 조언', field: 'advice', how: '결정 전 확인할 조건과 당장 준비할 한 가지.' },
+      ],
+    },
+    monthly: {
+      id: 'monthly',
+      name: '한 달 · 시기별 운세',
+      desc: '이번 달 초반·중반·후반의 흐름과 핵심 조언을 네 장으로 봅니다.',
+      cards: 4,
+      positions: [
+        { key: 'early', name: '① 초반 흐름', field: 'general', how: '달의 시작에서 들어오는 기운과 분위기.' },
+        { key: 'mid', name: '② 중반의 변수', field: 'general', how: '가운데 시기에 찾아오는 기회나 신경 쓸 변수.' },
+        { key: 'late', name: '③ 후반·마무리', field: 'general', how: '달이 저물며 손에 쥐게 되는 결과와 정리.' },
+        { key: 'advice', name: '④ 이달의 조언', field: 'advice', how: '이번 달을 가장 편하게 보내기 위한 핵심 태도.' },
+      ],
+    },
   };
 
   const SUIT_SYMBOL = { wands: '🔥', cups: '🏆', swords: '🗡️', pentacles: '🪙' };

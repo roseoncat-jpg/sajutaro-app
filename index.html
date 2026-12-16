@@ -76,10 +76,37 @@
       <button class="mode-tab" role="tab" data-mode="landing" aria-selected="false" id="tab-landing" hidden>🌐 랜딩페이지</button>
     </nav>
     <div class="top-actions">
+      <button class="icon-btn timer-btn" id="btnTimer" title="상담 타이머" aria-label="상담 타이머" aria-expanded="false">⏱️<span class="timer-badge" id="timerDisplay">10:00</span></button>
       <button class="icon-btn" id="btnHistory" title="상담 기록" aria-label="상담 기록">🗂️<span class="icon-label">기록</span></button>
       <button class="icon-btn" id="btnSettings" title="설정" aria-label="설정">⚙️<span class="icon-label">설정</span></button>
     </div>
   </header>
+
+  <!-- ───────────── 상담 타이머 팝업 ───────────── -->
+  <div id="timerPop" class="timer-pop" hidden role="dialog" aria-label="상담 타이머">
+    <div class="timer-pop-head">
+      <strong>⏱️ 상담 타이머</strong>
+      <span id="timerStateText" class="timer-state">대기 중</span>
+      <button type="button" class="icon-btn small" id="timerClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="timer-clock" id="timerClock">10:00</div>
+    <div class="timer-presets" role="group" aria-label="기본 시간 선택">
+      <button type="button" class="btn ghost small timer-preset" data-min="10">10분</button>
+      <button type="button" class="btn ghost small timer-preset" data-min="20">20분</button>
+      <button type="button" class="btn ghost small timer-preset" data-min="30">30분</button>
+    </div>
+    <div class="timer-custom">
+      <button type="button" class="btn ghost small" id="timerMinus" aria-label="1분 줄이기">-1분</button>
+      <label class="sr-only" for="timerMinInput">시간(분)</label>
+      <input id="timerMinInput" type="number" min="1" max="180" value="10" />
+      <span>분</span>
+      <button type="button" class="btn ghost small" id="timerPlus" aria-label="1분 늘리기">+1분</button>
+    </div>
+    <div class="timer-actions">
+      <button type="button" class="btn primary small" id="timerToggle">▶ 시작</button>
+      <button type="button" class="btn ghost small" id="timerReset">↺ 초기화</button>
+    </div>
+  </div>
 
   <p id="keyBanner" class="key-banner" hidden>
     🔑 AI 풀이를 쓰려면 <b>API 키</b>를 한 번만 넣어 주세요. <button class="link" id="keyBannerBtn">1분 설정 열기</button>
@@ -185,6 +212,11 @@
             <option value="celtic">켈틱 크로스 (10장)</option>
             <option value="choice">원형 · 양자택일 (7장)</option>
             <option value="love">상대의 마음 (3장)</option>
+            <option value="reunion">재회 · 연락운 (4장)</option>
+            <option value="inner">속마음 · 겉마음 (4장)</option>
+            <option value="money">재물 · 금전운 (4장)</option>
+            <option value="career">직장 · 이직운 (4장)</option>
+            <option value="monthly">한 달 · 시기별 운세 (4장)</option>
             <option value="path">갈림길 (4장)</option>
           </select>
           <div class="spread-positions" id="tarotSpreadPositions"></div>
@@ -221,6 +253,7 @@
             <h2 class="result-title" id="tarotTitle">타로 풀이</h2>
             <div class="result-tools">
               <button class="btn ghost small" id="tarotCopy" type="button">📋 복사</button>
+              <button class="btn ghost small" id="tarotPdf" type="button">🖨️ PDF</button>
               <button class="btn ghost small" id="tarotSave" type="button">💾 저장</button>
             </div>
           </div>
@@ -278,6 +311,11 @@
           <select id="mixedSpread">
             <option value="three">과거 · 현재 · 미래 (3장)</option>
             <option value="one">오늘의 카드 (1장)</option>
+            <option value="love">상대의 마음 (3장)</option>
+            <option value="reunion">재회 · 연락운 (4장)</option>
+            <option value="inner">속마음 · 겉마음 (4장)</option>
+            <option value="money">재물 · 금전운 (4장)</option>
+            <option value="career">직장 · 이직운 (4장)</option>
           </select>
         </div>
         <div class="field">
@@ -300,6 +338,7 @@
             <h2 class="result-title" id="mixedTitle">통합 풀이</h2>
             <div class="result-tools">
               <button class="btn ghost small" id="mixedCopy" type="button">📋 복사</button>
+              <button class="btn ghost small" id="mixedPdf" type="button">🖨️ PDF</button>
               <button class="btn ghost small" id="mixedSave" type="button">💾 저장</button>
             </div>
           </div>
@@ -828,6 +867,7 @@
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="tarotPrintSheet" class="tarot-print-sheet" aria-hidden="true"></div>
 <div id="overlay" class="overlay" hidden><div class="overlay-box"><div class="spinner"></div><p id="overlayMsg">풀이를 쓰고 있어요…</p><button class="btn ghost small" id="overlayStop" type="button">멈추기</button></div></div>
 
 <script src="saju.js"></script>

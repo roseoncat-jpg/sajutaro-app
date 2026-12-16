@@ -994,3 +994,75 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
   }
   body.rpt-printing .rpt-pages .rpt-page.rpt-over::after { content: none !important; display: none !important; }
 }
+
+/* ───────────── 상담 타이머 ───────────── */
+.timer-btn { gap: 4px; font-variant-numeric: tabular-nums; }
+.timer-badge { font-size: .82em; font-weight: 700; color: var(--gold); }
+.timer-btn.running { border-color: var(--gold); background: rgba(232, 192, 125, .14); }
+.timer-btn.done { border-color: var(--rose); background: rgba(226, 133, 148, .2); animation: timerPulse 1s infinite alternate; }
+@keyframes timerPulse { from { opacity: 1; } to { opacity: .55; } }
+.timer-pop {
+  position: fixed; top: 64px; right: 16px; z-index: 45; width: 256px;
+  background: var(--panel); border: 1px solid var(--gold-dark); border-radius: 14px;
+  padding: 14px; box-shadow: 0 18px 40px rgba(0, 0, 0, .55);
+}
+.timer-pop[hidden] { display: none; }
+.timer-pop-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.timer-pop-head strong { font-size: .94em; color: var(--gold); }
+.timer-state { margin-left: auto; font-size: .78em; color: var(--muted); }
+.timer-clock {
+  font-size: 2.1em; font-weight: 700; text-align: center; letter-spacing: .04em;
+  font-variant-numeric: tabular-nums; color: #fff; margin: 6px 0 12px;
+}
+.timer-presets { display: flex; gap: 6px; margin-bottom: 10px; }
+.timer-presets .btn { flex: 1; }
+.timer-custom { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 12px; }
+.timer-custom input {
+  width: 62px; text-align: center; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: .95em;
+}
+.timer-actions { display: flex; gap: 6px; }
+.timer-actions .btn { flex: 1; }
+
+/* ───────────── 인쇄: 타로 / 통합 결과 PDF 저장 ───────────── */
+.tarot-print-sheet { display: none; }
+@page tarotpage { size: A4; margin: 16mm 15mm; }
+@media print {
+  body.tarot-printing { background: #fff !important; color: #1d1722 !important; }
+  body.tarot-printing > *:not(#tarotPrintSheet) { display: none !important; }
+  body.tarot-printing #tarotPrintSheet {
+    display: block !important; page: tarotpage;
+    font-family: 'Gowun Batang', 'Nanum Myeongjo', 'Noto Serif KR', serif;
+    color: #1d1722; line-height: 1.72; font-size: 10.5pt;
+  }
+  .tps-head {
+    border-bottom: 2px solid #b8914a; padding-bottom: 10px; margin-bottom: 16px;
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
+  }
+  .tps-brand { font-size: 10pt; color: #7a5c28; font-weight: 700; letter-spacing: .04em; }
+  .tps-title { font-size: 17pt; font-weight: 700; color: #1d1722; margin: 2px 0 0; }
+  .tps-meta { font-size: 9pt; color: #665d6e; text-align: right; }
+  .tps-story {
+    background: #fbf8f1; border-left: 3px solid #c9a35d; padding: 9px 12px;
+    margin-bottom: 16px; border-radius: 4px; font-size: 9.8pt; color: #342c3c;
+  }
+  .tps-cards {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 10px; margin-bottom: 18px; page-break-inside: avoid; break-inside: avoid;
+  }
+  .tps-card {
+    border: 1px solid #d9cbb0; border-radius: 8px; padding: 8px; text-align: center;
+    background: #fffdf8; page-break-inside: avoid; break-inside: avoid;
+  }
+  .tps-card img {
+    width: 72px; height: auto; border-radius: 4px; display: block; margin: 0 auto 6px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.15);
+  }
+  .tps-card.rev img { transform: rotate(180deg); }
+  .tps-card-pos { font-size: 8.5pt; color: #8a6a2a; font-weight: 700; }
+  .tps-card-name { font-size: 9.2pt; font-weight: 700; color: #1d1722; margin-top: 2px; }
+  .tps-body h2, .tps-body h3 { color: #5b3f16; margin: 14px 0 6px; font-size: 12pt; }
+  .tps-body p { margin: 0 0 8px; }
+  .tps-follow { margin-top: 18px; padding-top: 12px; border-top: 1px dashed #d3c7b2; }
+  .tps-follow-q { font-weight: 700; color: #5b3f16; margin: 10px 0 4px; }
+}
