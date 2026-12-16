@@ -212,7 +212,7 @@
     if (kind === 'reunion') {
       parts.push(한사람, 재회);
       if (many) parts.push(궁합추가);
-    } else if (kind && kind !== 'personal' && kind !== 'counsel') {
+    } else if (kind && kind !== 'personal' && kind !== 'counsel' && kind !== 'career' && kind !== 'money') {
       parts.push(궁합추가);
     } else {
       parts.push(한사람);
@@ -221,7 +221,7 @@
   }
 
   function sajuUser({ brief, concern, kind }) {
-    const kinds = { personal: '개인 사주·운세', counsel: '개인 고민 상담', reunion: '재회 상담', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너 궁합' };
+    const kinds = { personal: '개인 사주·운세', counsel: '개인 고민 상담', career: '이직 · 직업운 상담', money: '재물 · 금전운 상담', reunion: '재회 상담', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너 궁합' };
     return [
       `# 상담 종류: ${kinds[kind] || '사주 상담'}`,
       '',
@@ -283,7 +283,7 @@
     if (kind === 'reunion') {
       parts.push(한사람, 재회);
       if (many) parts.push(궁합추가);
-    } else if (kind && kind !== 'personal' && kind !== 'counsel') {
+    } else if (kind && kind !== 'personal' && kind !== 'counsel' && kind !== 'career' && kind !== 'money') {
       parts.push(궁합추가);
     } else {
       parts.push(한사람);
@@ -294,7 +294,7 @@
   function mixedUser({ brief, concern, kind, spread, drawn, story, question }) {
     const S = root.Tarot;
     const out = [];
-    const kinds = { personal: '개인 사주·운세', counsel: '개인 고민 상담', reunion: '재회 상담', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너 궁합' };
+    const kinds = { personal: '개인 사주·운세', counsel: '개인 고민 상담', career: '이직 · 직업운 상담', money: '재물 · 금전운 상담', reunion: '재회 상담', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너 궁합' };
     out.push(`# 상담 종류: ${kinds[kind] || '사주+타로 통합 상담'}`);
     out.push('');
     out.push('# 내담자의 고민');

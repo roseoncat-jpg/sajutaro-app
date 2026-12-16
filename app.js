@@ -1250,7 +1250,7 @@
       return [rec.brandName || '', c ? c.name : ''].filter(Boolean).join(' · ') || '랜딩페이지';
     }
     if (rec.mode === 'tarot') return rec.spreadName || '타로 풀이';
-    return { counsel: '고민 상담', reunion: '재회 상담', personal: '개인 사주', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너' }[rec.kind] || '사주 풀이';
+    return { counsel: '고민 상담', career: '이직·직업운', money: '재물·금전운', reunion: '재회 상담', personal: '개인 사주', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너' }[rec.kind] || '사주 풀이';
   }
 
   function recordTitle(rec) {
