@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  *  · 표시 브랜드명·상담사 닉네임·포인트 색·표지·종이 톤·본문 글씨·폰트를 한곳에서.
  *  · 표지는 기본 6종 + 내가 올린 이미지 여러 장(갤러리)을 골라 쓸 수 있고,
- *    고른 표지 위에 '내담자 이름 + 주제 리포트 + 브랜드/상담사' 글자가 자동으로 얹힙니다.
+ *    고른 표지 위에 '내담자 이름 + 주제 리포트 + 브랜드/상담사' 글자가 자동으로 들어갑니다.
  *  · 값은 이 브라우저(localStorage)에만 저장됩니다. 서버로 보내지 않습니다.
  * ---------------------------------------------------------------------------
  */
@@ -135,19 +135,34 @@
     };
   }
 
-  /** 표지 위에 얹는 글자 */
+  const GAN = '甲乙丙丁戊己庚辛壬癸';
+  const JI = '子丑寅卯辰巳午未申酉戌亥';
+  /** 해 간지 — 2026 丙午, 2027 丁未 */
+  function yearGanzhi(year) {
+    if (root.Saju && root.Saju.yearGanzhi) return root.Saju.yearGanzhi(year);
+    const y = Math.round(+year);
+    return GAN[((y - 4) % 10 + 10) % 10] + JI[((y - 4) % 12 + 12) % 12];
+  }
+
+  /** 표지 위에 올리는 글자 — 신년운세면 기준 연도를 넣는다 */
   function coverText(brand, opts) {
     const b = normalize(brand);
     const o = opts || {};
     const topicKey = o.topic === 'couple' ? 'couple' : (TOPIC_REPORT[o.topic] ? o.topic : 'comprehensive');
     const t = TOPIC_REPORT[topicKey];
+    const yr = o.year ? Math.round(+o.year) : 0;
+    const annual = !!o.annual && yr > 0;
+    const gz = annual ? (o.ganzhi || yearGanzhi(yr)) : '';
     return {
       brand: b.name,
       counselor: b.counselor,
       name: o.name ? `${o.name}님` : '내담자님',
-      title: t.title,
-      short: t.short,
+      title: annual ? `${yr}년 ${gz} 신년운세 분석지` : t.title,
+      short: annual ? `${t.short} 신년운세` : t.short,
       topicKey,
+      annual,
+      year: annual ? yr : 0,
+      ganzhi: gz,
     };
   }
 
@@ -160,7 +175,7 @@
       body: '사주는 태어난 해·달·날·시를 여덟 글자로 적은 지도입니다. 많은 기운은 무기로 쓰고, 적은 기운은 생활로 채우면 됩니다.',
     }, sample || {});
     const plan = coverPlan(b);
-    const txt = coverText(b, { name: s.name, topic: s.topic });
+    const txt = coverText(b, { name: s.name, topic: s.topic, annual: s.annual, year: s.year, ganzhi: s.ganzhi });
     return `<div class="bp-wrap" style="--bp-point:${plan.point};--bp-cover:${b.cover};--bp-paper:${b.paper};--bp-ink:${b.ink};--bp-font:${fontOf(b.font)};--bp-cover-ink:${plan.ink};--bp-cover-line:${plan.line};--bp-cover-panel:${plan.panel};--bp-shadow:${plan.shadow}">
       <div class="bp-cover" style="${plan.style}">
         <div class="bp-cover-frame">
@@ -227,7 +242,7 @@
   }
 
   const Brand = {
-    DEFAULT, FONTS, COVERS, TOPIC_REPORT,
+    DEFAULT, FONTS, COVERS, TOPIC_REPORT, yearGanzhi,
     normalize, fontOf, cssVars, apply, coverPlan, coverText, previewHTML, readImage, luminance,
   };
   root.Brand = Brand;

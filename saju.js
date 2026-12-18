@@ -413,6 +413,12 @@
     return { forward, startAge, startAgePrecise: Math.round((diffDays / 3) * 100) / 100, list, current, term: target };
   }
 
+  /** 해 간지 — 2026 丙午, 2027 丁未 (입춘 기준 세운과 같은 계산) */
+  function yearGanzhi(year) {
+    const y = Math.round(+year);
+    return STEMS[mod(y - 4, 10)] + BRANCHES[mod(y - 4, 12)];
+  }
+
   function computeSeyun(dayStem, currentYear, span) {
     const out = [];
     const half = Math.floor((span || 10) / 2);
@@ -563,8 +569,15 @@
     const gongmang = [BRANCHES[mod(t + 10, 12)], BRANCHES[mod(t + 11, 12)]];
 
     const today = todayKST(opt.now);
-    // 만 나이
-    let age = today.year - solar.year;
+    // 기준 연도(targetYear)를 주면 그 해의 세운·월운·대운을 계산한다 — 신년운세 분석지용
+    const hasTarget = opt.targetYear !== undefined && opt.targetYear !== null && opt.targetYear !== '';
+    const targetYear = hasTarget ? Math.round(+opt.targetYear) : today.year;
+    if (hasTarget && (!Number.isInteger(targetYear) || targetYear < 1900 || targetYear > 2100)) {
+      throw new Error('기준 연도는 1900~2100년 사이로 골라 주세요');
+    }
+    const annual = !!hasTarget;
+    // 만 나이 — 기준 연도(없으면 오늘)의 같은 달·날 기준
+    let age = targetYear - solar.year;
     if (!(today.month > solar.month || (today.month === solar.month && today.day >= solar.day))) age--;
 
     const strengthInfo = dayStrength(dayStem, fp.month.branch, fiveElements);
@@ -580,9 +593,10 @@
       dayStem,
       currentAge: age,
     });
-    const seyun = computeSeyun(dayStem, today.year, 10);
-    const wolun = computeWolun(dayStem, today.year);
-    const wolunNext = computeWolun(dayStem, today.year + 1);
+    const seyun = computeSeyun(dayStem, targetYear, 10);
+    const wolun = computeWolun(dayStem, targetYear);
+    const wolunPrev = computeWolun(dayStem, targetYear - 1);
+    const wolunNext = computeWolun(dayStem, targetYear + 1);
 
     return {
       input: { year: y, month: m, day: d, hour, minute, hourUnknown, gender, calendar, leap: !!opt.leap },
@@ -604,11 +618,14 @@
       stemRelations: stemRelations(stems),
       branchRelations: relations,
       currentAge: age,
-      currentYear: today.year,
+      currentYear: targetYear,
+      annual,
+      yearGanzhi: yearGanzhi(targetYear),
       today,
       daeun,
       seyun,
       wolun,
+      wolunPrev,
       wolunNext,
       advanced: {
         dayStrength: strengthInfo,
@@ -671,6 +688,8 @@
   /** 계산 결과에 이름·오행 분포·빈 오행 등 풀이용 값을 붙인다 */
   function analyze(opt) {
     const r = compute(opt);
+    const input = Object.assign({}, opt);
+    delete input.targetYear; delete input.now;
     const keys = r.keys;
     const counts = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
     for (const k of keys) {
@@ -685,7 +704,7 @@
     const seyun = r.seyun.find((s) => s.year === r.currentYear) || null;
     const nextSeyun = r.seyun.find((s) => s.year === r.currentYear + 1) || null;
     return {
-      input: opt,
+      input,
       name: (opt.name || '').trim(),
       r,
       keys,
@@ -701,9 +720,29 @@
       year: r.currentYear,
       yearBranch: r.pillarDetails.year.branch,
       animal: ANIMALS[BRANCHES.indexOf(r.pillarDetails.year.branch)],
-      // 오늘부터 12달 (양력 달 기준)
-      months: upcomingMonths(r, 12),
+      // 오늘부터 12달 (양력 달 기준) — 기준 연도(신년운세)면 그 해 1~12월
+      months: r.annual ? yearMonths(r, r.currentYear) : upcomingMonths(r, 12),
     };
+  }
+
+  /** 기준 연도(신년운세)의 1월~12월 월운 — 양력 달 기준, 1월은 전년도 12번째 달(축월) */
+  function yearMonths(r, year) {
+    const out = [];
+    const y = year == null ? r.currentYear : Math.round(+year);
+    const cur = y === r.currentYear ? r.wolun : computeWolun(r.dayStem, y);
+    const prev = (y === r.currentYear && r.wolunPrev) ? r.wolunPrev : computeWolun(r.dayStem, y - 1);
+    for (let m = 1; m <= 12; m++) {
+      const w = m === 1 ? prev.find((x) => x.index === 12) : cur.find((x) => x.index === m - 1);
+      if (w) {
+        out.push({
+          year: y, month: m, label: `${y}년 ${m}월`,
+          ganzhi: w.ganzhi, stem: w.stem, branch: w.branch,
+          stemTenGod: w.tenGodStem, branchTenGod: w.tenGodBranch, stage12: w.stage12,
+          now: r.today.year === y && r.today.month === m,
+        });
+      }
+    }
+    return out;
   }
 
   /**
@@ -910,11 +949,11 @@
     lines.push(`- 오행 개수(${a.total}글자): ${ELEMENTS.map((e) => `${e}${a.counts[e]}`).join(' ')}${a.missing.length ? ` (없는 오행: ${a.missing.join('·')})` : ' (다섯 오행 모두 있음)'}`);
     lines.push(`- 십성: ${a.keys.map((k) => `${label[k]} ${r.tenGods[k].stem}/${r.tenGods[k].branch}`).join(' · ')}`);
     lines.push(`- 12운성: ${a.keys.map((k) => `${label[k]} ${r.stages[k]}`).join(' · ')}`);
-    lines.push(`- 현재 대운: ${daeun ? `${daeun.startAge}~${daeun.endAge}세 ${daeun.ganzhi} (${daeun.stemTenGod}/${daeun.branchTenGod}, ${daeun.stage12})` : '계산 범위 밖'}`);
+    lines.push(`- ${r.annual ? `${r.currentYear}년 기준 대운` : '현재 대운'}: ${daeun ? `${daeun.startAge}~${daeun.endAge}세 ${daeun.ganzhi} (${daeun.stemTenGod}/${daeun.branchTenGod}, ${daeun.stage12})` : '계산 범위 밖'}`);
     lines.push('');
     lines.push('#### 흐름');
-    lines.push(`- 세운: ${r.seyun.filter((s) => Math.abs(s.year - r.currentYear) <= 2).map((s) => `${s.year} ${s.ganzhi}(${s.tenGodStem}/${s.tenGodBranch})${s.year === r.currentYear ? ' ★올해' : ''}`).join(' · ')}`);
-    lines.push(`- 앞으로 12달 월운(양력): ${a.months.map((m) => `${m.label} ${m.ganzhi}(${m.stemTenGod}/${m.branchTenGod}, ${m.stage12})`).join(' · ')}`);
+    lines.push(`- 세운: ${r.seyun.filter((s) => Math.abs(s.year - r.currentYear) <= 2).map((s) => `${s.year} ${s.ganzhi}(${s.tenGodStem}/${s.tenGodBranch})${s.year === r.currentYear ? (r.annual ? ' ★기준 연도' : ' ★올해') : ''}`).join(' · ')}`);
+    lines.push(`- ${r.annual ? `${r.currentYear}년 1~12월 월운(양력)` : '앞으로 12달 월운(양력)'}: ${a.months.map((m) => `${m.label} ${m.ganzhi}(${m.stemTenGod}/${m.branchTenGod}, ${m.stage12})`).join(' · ')}`);
     lines.push('');
     lines.push('#### 참고값 (계산기 추정 — 단정하지 말고 "~로 보여요" 정도로만)');
     lines.push(`- 신강약: ${a.strength} (${r.advanced.dayStrength.score}점) / 격국: ${r.advanced.geukguk} / 용신 후보: ${r.advanced.yongsin.join(', ') || '-'}`);
@@ -934,6 +973,9 @@
     const parts = [];
     parts.push(`# 상담 종류: ${KIND_LABEL[kind] || '사주 상담'}`);
     parts.push(`오늘 날짜: ${people[0].r.today.year}년 ${people[0].r.today.month}월 ${people[0].r.today.day}일 (이미 지난 달은 권하지 말 것)`);
+    if (people[0].r.annual) {
+      parts.push(`기준 연도: ${people[0].r.currentYear}년 ${people[0].r.yearGanzhi}년 — 이 해의 세운과 1~12월 월운으로 쓰는 신년운세 분석지다. '올해'는 ${people[0].r.currentYear}년을 뜻한다.`);
+    }
     parts.push('');
     parts.push('# 사주 자료');
     for (const a of people) parts.push(personBrief(a) + '\n');
@@ -971,7 +1013,7 @@
       let t = `${r.currentYear}년은 겉으로 '${g.tag}' — ${g.easy}`;
       if (b && b.tag !== g.tag) t += ` 속으로는 '${b.tag}' — ${b.easy}`;
       t += ` 기운의 세기는 ${STAGE_EASY[sy.stage12] || sy.stage12}입니다.`;
-      out.push({ title: `📅 ${r.currentYear}년 올해`, body: t });
+      out.push({ title: r.annual ? `📅 ${r.currentYear}년 ${r.yearGanzhi}` : `📅 ${r.currentYear}년 올해`, body: t });
     }
     if (r.daeun.current) {
       const d = r.daeun.current;
@@ -1128,8 +1170,8 @@
     STEMS, STEMS_KO, BRANCHES, BRANCHES_KO, ANIMALS, ELEMENTS,
     EL_INFO, DAY_MASTER, TEN_GOD_EASY, STAGE_EASY, KIND_LABEL,
     solarToLunar, lunarToSolar, termsOfYear, termInstant, sunLongitude, todayKST,
-    fourPillars, tenGod, stage12, compute, analyze,
-    upcomingMonths, pairReading, buildBrief, personBrief, basicReading,
+    fourPillars, tenGod, stage12, compute, analyze, yearGanzhi,
+    upcomingMonths, yearMonths, pairReading, buildBrief, personBrief, basicReading,
     parseBirthDate, parseBirthTime, formatBirthDateInput,
     SIJIN, parseSiJin, monthSignal,
   };

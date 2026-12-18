@@ -301,7 +301,7 @@
     const brand = meta.brand;
     const B = root.Brand;
     const plan = B ? B.coverPlan(brand) : { style: 'background:#1b1420;', ink: '#f6efdf', shadow: 'none', panel: 'rgba(255,255,255,.08)', line: 'rgba(255,255,255,.28)' };
-    const txt = B ? B.coverText(brand, { name: nameOf(a), topic: meta.topicKey }) : { brand: brand.name, counselor: brand.counselor, name: nameOf(a) + '님', title: '사주 종합 리포트', short: (T_.TOPIC[opts.topic] || T_.TOPIC.comprehensive).name };
+    const txt = B ? B.coverText(brand, { name: nameOf(a), topic: meta.topicKey, annual: meta.annual, year: meta.year, ganzhi: meta.yearGanzhi }) : { brand: brand.name, counselor: brand.counselor, name: nameOf(a) + '님', title: meta.annual ? `${meta.year}년 ${meta.yearGanzhi} 신년운세 분석지` : '사주 종합 리포트', short: (T_.TOPIC[opts.topic] || T_.TOPIC.comprehensive).name }; 
     return {
       kind: 'cover', chapter: '표지',
       html: `<section class="rpt-page rpt-cover" data-page="1" style="${plan.style}--rpt-cover-ink:${plan.ink};--rpt-cover-point:${plan.point || brand.point};--rpt-cover-shadow:${plan.shadow};--rpt-cover-panel:${plan.panel};--rpt-cover-line:${plan.line};--rpt-font:${FONT_STACK[brand.font] || FONT_STACK.myeongjo};">
@@ -309,7 +309,7 @@
         <div class="rpt-cover-frame">
           <div class="rpt-cover-top">
             <span class="rpt-cover-brand">${esc(txt.brand)}</span>
-            <span class="rpt-cover-sub">命理分析書</span>
+            <span class="rpt-cover-sub">${meta.annual ? '新年運勢 分析書' : '命理分析書'}</span>
           </div>
           <div class="rpt-cover-mid">
             <div class="rpt-cover-ornament"><span></span><i>☾</i><span></span></div>
@@ -653,7 +653,7 @@
 
     out.push(page(meta, ch, '합과 충을 삶에 쓰는 법', `
       <h2 class="rpt-h2">붙는 힘과 밀어내는 힘</h2>
-      ${rows.length ? rows.slice(0, 4).map((r) => `<h3 class="rpt-h3">${esc(r[0])} — ${esc(r[1])}</h3>${p(esc(r[2]))}${p(esc(relAdvice(r[0])))}`).join('') : `${p('합과 충이 두드러지지 않는 사주는 사람과 일이 크게 얽히지 않습니다. 대신 내가 원할 때 관계를 만들고 끊을 수 있어요. 그 자유를 어떻게 쓸지가 이 사주의 숙제입니다.')}${p('중요한 인연을 만들고 싶다면 스스로 먼저 손을 내미는 쪽이 좋습니다. 이 사주는 기다리기보다 시작할 때 사람이 붙습니다.')}`}
+      ${rows.length ? rows.slice(0, 4).map((r) => `<h3 class="rpt-h3">${esc(r[0])} — ${esc(r[1])}</h3>${p(esc(r[2]))}${p(esc(relAdvice(r[0])))}`).join('') : `${p('합과 충이 두드러지지 않는 사주는 사람과 일이 크게 얽히지 않습니다. 대신 내가 원할 때 관계를 만들고 끊을 수 있어요. 그 자유를 어떻게 쓸지가 이 사주의 숙제입니다.')}${p('중요한 인연을 만들고 싶다면 스스로 먼저 손을 내미는 쪽이 좋습니다. 이 사주는 기다리기보다 시작할 때 사람이 모입니다.')}`}
       ${h3('합과 충이 많은 사주의 특징')}
       ${p(`합과 충이 많은 사주는 사람과 일이 크게 엮이고 크게 끊깁니다. 인연이 많고 사건도 많은 대신, 한 번 만난 사람을 오래 가져가는 힘이 있습니다.`)}
       ${p(`이 사주는 ${rows.length >= 3 ? '합과 충이 여러 자리에 있어 삶의 변화가 잦은 편입니다. 변화를 두려워하지 말고, 바뀔 때 정리할 것을 함께 정하세요.' : '합과 충이 많지 않아 삶의 결이 잔잔합니다. 대신 스스로 판을 만들어야 사람과 일이 움직입니다.'}`)}
@@ -732,13 +732,13 @@
       ${table(['나이', '시작 연도', '간지', '천간 십성', '지지 십성', '운성'], tableRows, 'rpt-daeun-table')}
       ${p(`대운은 10년마다 바뀌는 큰 계절이라, 그 계절에 무엇을 심느냐가 다음 계절의 수확을 정합니다. 그래서 대운을 볼 때는 '무엇이 들어오는가'보다 '그때 나는 무엇을 하고 있었는가'를 함께 봅니다.`)}
       ${p(`표에서 천간은 겉으로 드러나는 일, 지지는 속으로 흐르는 마음을 뜻합니다. 두 글자가 다르면 겉과 속이 다른 10년이 됩니다.`)}
-      ${box('지금 서 있는 자리', `<p>지금 만 ${a.r.currentAge}세, <b>${du.current ? `${du.current.startAge}~${du.current.endAge}세 ${esc(du.current.ganzhi)} 대운` : '대운이 바뀌는 자리'}</b>에 있습니다. ${du.current ? esc(FLOW_LINE(du.current)) : '한 계절이 끝나고 다음 계절로 넘어가는 때라, 마음이 들뜨는 것이 자연스럽습니다.'}</p>`, 'accent')}
+      ${box(meta.annual ? `${meta.year}년에 서 있는 자리` : '지금 서 있는 자리', `<p>${meta.annual ? `${meta.year}년의 만 나이 ${a.r.currentAge}세` : `지금 만 ${a.r.currentAge}세`}, <b>${du.current ? `${du.current.startAge}~${du.current.endAge}세 ${esc(du.current.ganzhi)} 대운` : '대운이 바뀌는 자리'}</b>에 있습니다. ${du.current ? esc(FLOW_LINE(du.current)) : '한 계절이 끝나고 다음 계절로 넘어가는 때라, 마음이 들뜨는 것이 자연스럽습니다.'}</p>`, 'accent')}
     `));
 
     const cur = du.current;
-    out.push(page(meta, ch, '지금 대운 — 이 10년의 숙제', `
+    out.push(page(meta, ch, meta.annual ? `${meta.year}년 대운 — 이 10년의 숙제` : '지금 대운 — 이 10년의 숙제', `
       <h2 class="rpt-h2">${cur ? `${cur.startAge}~${cur.endAge}세 · ${esc(cur.ganzhi)} 대운` : '대운이 바뀌는 시기'}</h2>
-      ${lead(cur ? `${esc(callName(a))}의 지금 10년은 <b>${esc(cur.ganzhi)}</b>입니다. 겉으로는 <b>${esc(cur.stemTenGod)}</b>, 속으로는 <b>${esc(cur.branchTenGod)}</b>의 기운이 흐르고, 운성은 <b>${esc(cur.stage12)}</b>이에요.` : '지금은 10년의 문턱에 서 있습니다. 문턱에서는 새 계절이 오기 전에 마음이 먼저 들떠요.')}
+      ${lead(cur ? `${esc(callName(a))}의 ${meta.annual ? `${meta.year}년에 서 있는` : '지금'} 10년은 <b>${esc(cur.ganzhi)}</b>입니다. 겉으로는 <b>${esc(cur.stemTenGod)}</b>, 속으로는 <b>${esc(cur.branchTenGod)}</b>의 기운이 흐르고, 운성은 <b>${esc(cur.stage12)}</b>이에요.` : '지금은 10년의 문턱에 서 있습니다. 문턱에서는 새 계절이 오기 전에 마음이 먼저 들떠요.')}
       ${cur ? `${p(esc(T_.FLOW[cur.stemTenGod]))}${p(esc(T_.TEN_GOD[cur.stemTenGod].body))}${p(`이 10년의 숙제: ${esc(T_.TEN_GOD[cur.stemTenGod].habit)}`)}${p(`운성으로 보면 ${esc(T_.STAGE[cur.stage12] || '')} 이 흐름을 어떻게 쓰느냐가 이 10년의 결을 정합니다.`)}` : p('대운이 바뀌는 때는 큰 결정을 서두르지 않는 편이 좋습니다. 새 계절이 자리를 잡으면 자연스럽게 방향이 보입니다.')}
       ${cur ? `${h3('이 10년의 돈')}${p(esc(GROUP_MONEY[TEN_GROUP[cur.stemTenGod]] || ''))}${h3('이 10년의 사람')}${p(esc(GROUP_PEOPLE[TEN_GROUP[cur.branchTenGod]] || ''))}${h3('이 10년의 몸')}${p(esc(EL_BODY[BRANCH_EL[cur.branch]] || ''))}${h3('이 시기에 조심할 것')}${p(esc(GROUP_MISTAKE[TEN_GROUP[cur.stemTenGod]] || ''))}` : ''}
       ${h3('이 10년이 지나가면')}
@@ -749,7 +749,7 @@
     du.list.forEach((x, i) => {
       const isNow = cur && cur.startAge === x.startAge;
       out.push(page(meta, ch, `${x.startAge}~${x.endAge}세 (${x.startYear}~${x.startYear + 9}) · ${x.ganzhi}`, `
-        <h2 class="rpt-h2">${x.startAge}~${x.endAge}세 · ${esc(x.ganzhi)}${isNow ? ' <span class="rpt-now">지금</span>' : ''}</h2>
+        <h2 class="rpt-h2">${x.startAge}~${x.endAge}세 · ${esc(x.ganzhi)}${isNow ? ` <span class="rpt-now">${meta.annual ? `${meta.year}년 기준` : '지금'}</span>` : ''}</h2>
         <div class="rpt-chips">${chip(esc(x.startYear) + '~' + esc(x.startYear + 9) + '년')}${chip('겉 ' + esc(x.stemTenGod))}${chip('속 ' + esc(x.branchTenGod))}${chip('운성 ' + esc(x.stage12))}</div>
         ${p(`이 10년은 <b>${esc(FLOW_LINE(x))}</b>입니다. ${esc(T_.TEN_GOD[x.stemTenGod].one)}이 바람처럼 지나가는 시기예요.`)}
         ${p(esc(T_.TEN_GOD[x.stemTenGod].body))}
@@ -863,13 +863,13 @@
       `${x.year}년`,
       { html: `<b>${esc(x.ganzhi)}</b>` },
       x.tenGodStem, x.tenGodBranch, x.stage12,
-      x.year === a.year ? { html: '<b>올해</b>' } : '',
+      x.year === a.year ? { html: meta.annual ? `<b>${a.year}년</b>` : '<b>올해</b>' } : '',
     ]);
 
-    out.push(page(meta, ch, `${a.year}년 세운 — 올해의 기운`, `
-      <h2 class="rpt-h2">${a.year}년, 올해</h2>
+    out.push(page(meta, ch, `${a.year}년 세운 — ${meta.annual ? '그해의 기운' : '올해의 기운'}`, `
+      <h2 class="rpt-h2">${a.year}년, ${meta.annual ? '신년운세' : '올해'}</h2>
       ${lead(`세운은 해마다 바뀌는 그해의 기운입니다. ${a.year}년은 <b>${esc(sy ? sy.ganzhi : '-')}</b>년이에요.`)}
-      ${sy ? `<div class="rpt-chips">${chip('올해 ' + esc(sy.ganzhi))}${chip('겉 ' + esc(sy.tenGodStem))}${chip('속 ' + esc(sy.tenGodBranch))}${chip('운성 ' + esc(sy.stage12))}${chip('만 ' + a.r.currentAge + '세')}</div>
+      ${sy ? `<div class="rpt-chips">${chip((meta.annual ? `${a.year}년 ` : '올해 ') + esc(sy.ganzhi))}${chip('겉 ' + esc(sy.tenGodStem))}${chip('속 ' + esc(sy.tenGodBranch))}${chip('운성 ' + esc(sy.stage12))}${chip('만 ' + a.r.currentAge + '세')}</div>
       ${p(`올해는 겉으로 <b>${esc(T_.TEN_GOD[sy.tenGodStem].one)}</b>이 들어오는 해입니다. ${esc(T_.TEN_GOD[sy.tenGodStem].body)}`)}
       ${p(`속으로는 <b>${esc(sy.tenGodBranch)}</b>의 기운이 함께 흐릅니다. ${esc(T_.TEN_GOD[sy.tenGodBranch].one)}이 겉과 다르면, 사람이 보는 나와 내가 느끼는 내가 다를 수 있어요.`)}
       ${p(`운성으로는 <b>${esc(sy.stage12)}</b>입니다. ${esc(T_.STAGE[sy.stage12] || '')}`)}
@@ -880,9 +880,9 @@
       ${box('올해의 한 줄', `<p>${esc(MONTH_ADVICE[sy.tenGodStem] || '새 흐름을 살피는 해')}입니다. ${esc(T_.TEN_GOD[sy.tenGodStem].habit)}</p>`, 'accent')}` : p('올해 세운을 계산하지 못했습니다.')}
     `));
 
-    out.push(page(meta, ch, '10년 세운 지도 — 앞으로의 흐름', `
+    out.push(page(meta, ch, meta.annual ? `10년 세운 지도 — ${a.year}년 전후 10년` : '10년 세운 지도 — 앞으로의 흐름', `
       <h2 class="rpt-h2">10년 세운 지도</h2>
-      ${lead('대운이 큰 계절이라면 세운은 그해의 날씨입니다. 앞으로 10년의 날씨를 미리 펼쳐 봅니다.')}
+      ${lead(meta.annual ? `대운이 큰 계절이라면 세운은 그해의 날씨입니다. ${a.year}년을 가운데 두고 앞뒤 10년의 날씨를 펼쳐 봅니다.` : '대운이 큰 계절이라면 세운은 그해의 날씨입니다. 앞으로 10년의 날씨를 미리 펼쳐 봅니다.')}
       ${table(['해', '간지', '천간 십성', '지지 십성', '운성', ''], rows, 'rpt-seyun-table')}
       ${p(`표를 볼 때는 간지보다 십성을 먼저 보세요. 같은 해라도 사람마다 들어오는 기운이 다르기 때문입니다. 재성의 해는 돈이 움직이고, 관성의 해는 책임이 늘고, 인성의 해는 배움이 들어옵니다.`)}
       ${p(`10년을 한 장에 놓고 보면 흐름이 보입니다. 좋은 해가 이어지면 그 사이에 기반을 만들고, 조심할 해가 오면 몸과 약속을 먼저 챙기세요.`)}
@@ -890,9 +890,10 @@
     `));
 
     const months = a.months || [];
-    out.push(page(meta, ch, '앞으로 12달 — 월운표', `
-      <h2 class="rpt-h2">앞으로 12달</h2>
-      ${lead('월운은 달마다 바뀌는 기운입니다. 오늘부터 12달을 순서대로 적었습니다. 시기는 양력 달 기준이에요.')}
+    const monthly = meta.annual ? `${a.year}년 1~12월` : '앞으로 12달';
+    out.push(page(meta, ch, `${monthly} — 월운표`, `
+      <h2 class="rpt-h2">${monthly}</h2>
+      ${lead(meta.annual ? `월운은 달마다 바뀌는 기운입니다. ${a.year}년 1월부터 12월까지 한 해를 달마다 적었습니다. 시기는 양력 달 기준이에요.` : '월운은 달마다 바뀌는 기운입니다. 오늘부터 12달을 순서대로 적었습니다. 시기는 양력 달 기준이에요.')}
       ${table(['달', '간지', '겉', '속', '운성', '안정', '대비'], months.map((m) => {
         const sig = monthGauge(a, m);
         return [m.label, { html: `<b>${esc(m.ganzhi)}</b>` }, m.stemTenGod, m.branchTenGod, m.stage12,
@@ -901,7 +902,7 @@
       ${p(`월운은 절기로 바뀝니다. 그래서 양력 달과 조금 어긋나 보일 수 있어요. 표의 달은 양력 달 기준으로 묶어 적었습니다.`)}
       ${p(`달을 읽을 때는 그달의 천간(겉으로 하는 일)과 지지(속으로 느끼는 마음)를 나눠 보세요. 겉과 속이 다르면 마음이 분주한 달입니다.`)}
       ${box('안정·대비 지수는 이렇게 계산했습니다', `<p><b>안정 지수</b>는 그달의 십신이 주는 힘, 용신·희신이 들어오는지, 원국 지지와 육합·삼합이 되는지, 운성의 세기에 따라 올라가고 충·형·파·해·원진이 생기면 내려갑니다. <b>대비 지수</b>는 편관·겁재·상관처럼 미리 준비해야 하는 기운과 충·원진의 작용에 무게를 둔 값입니다.</p><p>두 지수 모두 50을 기준으로 반가운 것과 조심할 것을 더하고 빼서 5~97 사이로 맞춘 참고값입니다. 높고 낮음이 좋고 나쁨이 아니라, 그달에 무엇을 먼저 할지 고르는 기준으로 쓰세요.</p>`, 'gold')}
-      ${box('이번 달', `<p>이번 달은 <b>${esc(months[0] ? months[0].ganzhi : '-')}</b>, ${esc(months[0] ? MONTH_ADVICE[months[0].stemTenGod] : '')}입니다. 급한 결정보다 정리와 준비에 쓰면 좋아요.</p>`, 'accent')}
+      ${meta.annual ? box(`${a.year}년 1월 — 한 해의 출발`, `<p>${a.year}년은 <b>${esc(sy ? sy.ganzhi : '-')}</b>년이고, 1월은 <b>${esc(months[0] ? months[0].ganzhi : '-')}</b>, ${esc(months[0] ? MONTH_ADVICE[months[0].stemTenGod] : '')}입니다. 한 해를 여는 달이라 급한 결정보다 정리와 계획에 쓰면 좋아요.</p>`, 'accent') : box('이번 달', `<p>이번 달은 <b>${esc(months[0] ? months[0].ganzhi : '-')}</b>, ${esc(months[0] ? MONTH_ADVICE[months[0].stemTenGod] : '')}입니다. 급한 결정보다 정리와 준비에 쓰면 좋아요.</p>`, 'accent')}
     `));
 
     for (let i = 0; i < months.length; i += 3) {
@@ -915,9 +916,10 @@
     }
 
     const three = (a.r.seyun || []).filter((x) => x.year >= a.year && x.year <= a.year + 2);
-    out.push(page(meta, ch, '앞으로 3년 — 무엇부터 할까', `
-      <h2 class="rpt-h2">앞으로 3년</h2>
-      ${lead('시기는 오늘부터 앞으로만 말합니다. 3년을 한 장에 놓고 순서를 정해 봅니다.')}
+    const threeTitle = meta.annual ? `${a.year}년부터 3년` : '앞으로 3년';
+    out.push(page(meta, ch, `${threeTitle} — 무엇부터 할까`, `
+      <h2 class="rpt-h2">${threeTitle}</h2>
+      ${lead(meta.annual ? `${a.year}년부터 3년을 한 장에 놓고 순서를 정해 봅니다.` : '시기는 오늘부터 앞으로만 말합니다. 3년을 한 장에 놓고 순서를 정해 봅니다.')}
       ${three.map((x) => `<h3 class="rpt-h3">${x.year}년 · ${esc(x.ganzhi)} — ${esc(x.tenGodStem)}</h3>${p(`${esc(T_.FLOW[x.tenGodStem] || '')}. ${esc(MONTH_ADVICE[x.tenGodStem] || '')}입니다. ${esc(T_.TEN_GOD[x.tenGodStem].habit)}`)}`).join('')}
       ${table(['해', '간지', '겉의 기운', '이 해에 할 일'], three.map((x) => [`${x.year}년`, { html: `<b>${esc(x.ganzhi)}</b>` }, x.tenGodStem, MONTH_ADVICE[x.tenGodStem] || '']), 'rpt-3year')}
       ${box('3년의 순서', `<p>${esc(threeAdvice(three))}</p>`, 'gold')}
@@ -1148,7 +1150,7 @@
     const c = tenGodCounts(a);
     const big = (c['비견'] || 0) + (c['겁재'] || 0);
     if (big >= 3) return '사람은 넓게 만나되 돈과 약속은 좁게 하세요. 인연이 많을수록 내 편 세 사람을 정해 두는 것이 중요합니다.';
-    if (big === 0) return '먼저 손 내미는 사람이 되세요. 이 사주는 기다리면 사람이 오지 않고, 시작하면 사람이 붙습니다.';
+    if (big === 0) return '먼저 손 내미는 사람이 되세요. 이 사주는 기다리면 사람이 오지 않고, 시작하면 사람이 모입니다.';
     return '가까운 사람을 오래 보세요. 이 사주는 새 인연보다 오래된 인연에서 복이 옵니다.';
   }
 
@@ -1450,7 +1452,7 @@
       ${h3('귀인에게 다가가는 법')}
       ${p(`부탁은 짧게, 감사는 길게 하세요. 부탁할 때는 무엇을 얼마나 도와주면 되는지 분명히 말하고, 도움을 받은 뒤에는 결과를 알려 주세요. 결과를 알려 주는 사람에게 사람이 모입니다.`)}
       ${p(`이 사주는 도움을 받으면 반드시 갚으려는 마음이 강합니다. 그 마음은 좋지만, 너무 서두르면 관계가 거래가 됩니다. 천천히 갚아도 됩니다.`)}
-      ${box('귀인을 부르는 법', '<p>도움을 받으면 반드시 고맙다고 말하고, 그 은혜를 다음 사람에게 넘기세요. 이 사주는 나눌수록 사람이 붙습니다.</p>', 'accent')}
+      ${box('귀인을 부르는 법', '<p>도움을 받으면 반드시 고맙다고 말하고, 그 은혜를 다음 사람에게 넘기세요. 이 사주는 나눌수록 사람이 모입니다.</p>', 'accent')}
     `));
 
     out.push(page(meta, ch, '관계의 습관', `
@@ -1564,7 +1566,7 @@
         ['일주', '60갑자 순환'],
         ['시주', '23:00~00:59를 자시로 봄'],
         ['대운', '성별과 연간의 음양으로 순행·역행 결정, 절입까지의 날수로 시작 나이 계산'],
-        ['세운·월운', '올해와 앞으로 12달'],
+        ['세운·월운', meta.annual ? `${meta.year}년 1~12월 (신년운세)` : '올해와 앞으로 12달'],
       ], 'rpt-base-table')}
       ${p('절입 시각은 태양 위치를 계산해 구합니다. 몇 분의 오차가 있을 수 있어, 절입일(2월 4일, 3월 6일 등)에 태어난 경우 시간을 정확히 넣어야 합니다.')}
       ${p('신강약·격국·용신은 계산기 추정값입니다. 상담에서는 참고값으로만 다룹니다.')}
@@ -1609,11 +1611,15 @@
     const partner = analyses[1] || null;
     const brand = Object.assign({}, DEFAULT_BRAND, opts.brand || {});
     const topic = T().TOPIC[opts.topic] ? opts.topic : 'comprehensive';
+    const annual = !!(opts.annual || (a.r && a.r.annual));
     const meta = {
       brand, topic, a,
       topicKey: partner ? 'couple' : topic,
       dateText: todayText(),
       count: 0,
+      annual,
+      year: a.year,
+      yearGanzhi: a.seyun ? a.seyun.ganzhi : '',
     };
 
     const content = [
@@ -1630,6 +1636,16 @@
       ...chapter10(a, meta, opts),
       ...appendix(a, meta),
     ];
+
+    // 신년운세 분석지 — 본문의 '올해'를 그 기준 연도로 풀어 쓴다
+    if (annual) {
+      const y = a.year;
+      const fix = (s) => String(s).replace(/올해는/g, `${y}년은`).replace(/올해와/g, `${y}년과`).replace(/올해/g, `${y}년`);
+      for (const pg of content) {
+        if (pg.title) pg.title = fix(pg.title);
+        if (pg.body) pg.body = fix(pg.body);
+      }
+    }
 
     const count = content.length + 2; // 표지 + 목차
     meta.count = count;
@@ -1654,8 +1670,9 @@
       meta, pages, chapters,
       count: pages.length,
       topic,
+      annual,
       analyses, partner,
-      title: `${nameOf(a)} 사주 분석지`,
+      title: annual ? `${nameOf(a)} ${a.year}년 신년운세 분석지` : `${nameOf(a)} 사주 분석지`,
     };
   }
 
@@ -1666,6 +1683,7 @@
       <h2 class="rpt-h2">먼저 드리는 말씀</h2>
       ${p(`${esc(callName(a))}, 만나서 반갑습니다. ${esc(meta.brand.name)}의 ${esc(meta.brand.counselor || '상담사')}입니다.`)}
       ${p(`이 분석지는 ${esc(nameOf(a))}의 여덟 글자를 하나하나 풀어, 성격과 재물·일·사랑·건강·사람까지 ${meta.count || '__COUNT__'}쪽에 담았습니다.`)}
+      ${meta.annual ? p(`${esc(callName(a))}의 <b>${meta.year}년 ${esc(meta.yearGanzhi)} 신년운세</b>를 중심으로 쓴 분석지입니다. 제4장에서 ${meta.year}년에 서 있는 대운을, 제5장에서 ${meta.year}년 세운과 1월부터 12월까지의 월운을 다룹니다.`) : ''}
       ${p('사주를 본다고 해서 삶이 정해지는 것은 아닙니다. 같은 사주도 어떤 마음으로 어떤 선택을 하느냐에 따라 전혀 다른 길이 됩니다. 이 분석지는 그 선택 앞에서 조금 더 편안해지도록 돕는 지도입니다.')}
       ${p('읽으실 때는 두 가지만 기억해 주세요. 첫째, 마음에 걸리는 문장이 있으면 그 문장부터 천천히 읽어 보세요. 둘째, 좋은 말만 골라 믿기보다 조심할 자리도 함께 보세요. 그 둘이 같이 있을 때 이 분석지가 쓸모가 있습니다.')}
       ${opts.concern ? box('남겨 주신 고민', `<p>${esc(opts.concern)}</p><p>이 고민은 제7장에서 따로 깊이 다뤘습니다.</p>`, 'accent') : ''}
@@ -1769,7 +1787,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
-<title>${esc(nameOf(report.meta.a))} 사주 분석지 · ${esc(b.name)}</title>
+<title>${esc(report.title || `${nameOf(report.meta.a)} 사주 분석지`)} · ${esc(b.name)}</title>
 <style>
 ${css}
 </style>
