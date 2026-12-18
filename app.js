@@ -520,19 +520,23 @@
 
     const seyunTxt = a.seyun ? `${a.seyun.year} ${a.seyun.ganzhi}(${a.seyun.tenGodStem})` : '-';
     const daeunTxt = r.daeun.current ? `${r.daeun.current.startAge}~${r.daeun.current.endAge}세 ${r.daeun.current.ganzhi}` : '-';
+    const annualGz = r.annual && window.Saju.koHanja ? `${window.Saju.koHanja(r.yearGanzhi)}(${r.yearGanzhi})` : '';
+    const yearChip = r.annual
+      ? `신년운세 ${r.currentYear}년 ${annualGz}${a.seyun ? ` 세운 ${esc(a.seyun.tenGodStem)}` : ''}`
+      : `올해 ${esc(seyunTxt)}`;
     const chips = [
       `일간 <b>${r.dayStem}(${r.pillarDetails.day.stemKo}) ${a.dm.el}</b>`,
       `대운 ${esc(daeunTxt)}`,
-      `올해 ${esc(seyunTxt)}`,
+      yearChip,
       `신강약 ${a.strength === 'strong' ? '강' : a.strength === 'weak' ? '약' : '중화'}`,
       `격국 ${esc(r.advanced.geukguk)}`,
     ].map((c) => `<span class="chip">${c}</span>`).join('');
 
     const months = (a.months || []).slice(0, 4).map((m, i) => `
-      <div class="flow-item ${i === 0 ? 'now' : ''}"><span>${m.year}.${pad2(m.month)}</span><b>${m.ganzhi}</b><span>${esc(m.stemTenGod)}</span></div>`).join('');
+      <div class="flow-item ${(r.annual ? m.now : i === 0) ? 'now' : ''}"><span>${m.year}.${pad2(m.month)}</span><b>${m.ganzhi}</b><span>${esc(m.stemTenGod)}</span></div>`).join('');
 
     return `
-      <div class="chart-title">만세력 · ${esc(a.name || '이름 없음')} · ${birth} · 만 ${r.currentAge}세</div>
+      <div class="chart-title">만세력 · ${esc(a.name || '이름 없음')} · ${birth} · 만 ${r.currentAge}세${r.annual ? ` · ${r.currentYear}년 ${annualGz} 신년운세 기준` : ''}</div>
       <div class="pillar-grid">${pillars}</div>
       <div class="chart-meta">${chips}</div>
       <div class="bars" data-el="목">${bars}</div>
@@ -836,27 +840,67 @@
     return ko === gz ? gz : `${ko}(${gz})`;
   }
 
+  /* ───────────── 사주 보기 신년운세 기준 연도 (v2.3.27) ───────────── */
+  /** #sajuAnnualYear — 올해-1년부터 2099년까지, 기본값은 내년 */
+  function initSajuAnnualYearControl() {
+    const sel = $('#sajuAnnualYear');
+    if (!sel) return;
+    const cur = kstYear();
+    const years = [];
+    for (let y = cur - 1; y <= 2099; y++) years.push(y);
+    sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}${y === cur ? ' (올해)' : y === cur + 1 ? ' (내년)' : ''}</option>`).join('');
+    sel.value = String(cur + 1);
+    syncSajuKindUI();
+  }
+
+  /** 상담 종류가 신년운세일 때만 기준 연도 칸을 보여 준다 */
+  function syncSajuKindUI() {
+    const kindSel = $('#sajuKind');
+    if (!kindSel) return;
+    const isAnnual = kindSel.value === 'annual';
+    const field = $('#sajuAnnualYearField');
+    if (field) field.hidden = !isAnnual;
+    const hint = $('#sajuAnnualYearHint');
+    const sel = $('#sajuAnnualYear');
+    if (hint && sel && isAnnual) {
+      const y = Number(sel.value);
+      if (Number.isInteger(y) && y > 0) {
+        hint.textContent = `${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}의 세운과 1~12월 월운, 그해에 서 있는 대운으로 신년운세를 풉니다.`;
+      }
+    }
+  }
+
+  /** 신년운세 기준 연도 — 고른 해가 없으면 내년 */
+  function sajuAnnualTargetYear() {
+    const sel = $('#sajuAnnualYear');
+    const y = sel ? Number(sel.value) : NaN;
+    return Number.isInteger(y) && y >= 1900 && y <= 2099 ? y : kstYear() + 1;
+  }
+
   async function runSaju(chartOnly) {
     const kindSel = $('#sajuKind');
     const kind = kindSel.value;
+    const isAnnual = kind === 'annual';
+    const targetYear = isAnnual ? sajuAnnualTargetYear() : null;
     const got = collectPeople($('#sajuPeople'));
     if (got.error) { toast(got.error); return; }
     let people;
     try {
-      people = analyzePeople(got.people);
+      people = analyzePeople(got.people, isAnnual ? { targetYear } : null);
     } catch (e) { toast(e.message || '생년월일을 확인해 주세요.'); return; }
 
     const concern = $('#sajuConcern').value.trim();
     const brief = window.Saju.buildBrief(people, kind);
     const pairs = people.length > 1 ? [window.Saju.pairReading(people[0], people[1], kind === 'family' ? 'family' : kind === 'business' ? 'business' : 'love')] : [];
 
-    state.saju = { kind, people: got.people, analyses: people, brief, concern, answer: '', followups: [], pairs: pairs[0] || null };
+    state.saju = { kind, targetYear: isAnnual ? targetYear : null, people: got.people, analyses: people, brief, concern, answer: '', followups: [], pairs: pairs[0] || null };
     state.recordId = null;
 
     // 화면 먼저
+    const names = people.map((p) => p.name || '내담자').join(' · ');
     $('#sajuEmpty').hidden = true;
     $('#sajuBody').hidden = false;
-    $('#sajuTitle').textContent = `${people.map((p) => p.name || '내담자').join(' · ')} 사주 풀이`;
+    $('#sajuTitle').textContent = isAnnual ? `${names} ${targetYear}년 신년운세` : `${names} 사주 풀이`;
     $('#sajuChartBox').innerHTML = people.map(chartHTML).join('<hr class="soft" />');
     $('#sajuPairBox').hidden = !pairs.length;
     $('#sajuPairBox').innerHTML = pairHTML(pairs);
@@ -904,7 +948,7 @@
     let live = '';
     try {
       const system = window.Prompts.sajuSystem(st.kind, askMode(), state.settings.brand, st.people.length);
-      const user = window.Prompts.sajuUser({ brief: st.brief, concern: st.concern, kind: st.kind });
+      const user = window.Prompts.sajuUser({ brief: st.brief, concern: st.concern, kind: st.kind, targetYear: st.targetYear || null });
       live = await streamAnswer({
         system, user, maxTokens: 8192, signal: ctl.signal,
         onDelta: (piece, all) => { ans.innerHTML = renderMD(all) + '<span class="caret"></span>'; },
@@ -1270,7 +1314,8 @@
       return [rec.brandName || '', c ? c.name : ''].filter(Boolean).join(' · ') || '랜딩페이지';
     }
     if (rec.mode === 'tarot') return rec.spreadName || '타로 풀이';
-    return { counsel: '고민 상담', career: '이직·직업운', money: '재물·금전운', reunion: '재회 상담', personal: '개인 사주', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너' }[rec.kind] || '사주 풀이';
+    if (rec.kind === 'annual') return rec.targetYear ? `${rec.targetYear}년 신년운세` : '신년운세';
+    return { counsel: '고민 상담', career: '이직·직업운', money: '재물·금전운', reunion: '재회 상담', personal: '개인 사주', annual: '신년운세', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너' }[rec.kind] || '사주 풀이';
   }
 
   function recordTitle(rec) {
@@ -1360,6 +1405,7 @@
       updated: now.toISOString(),
       mode,
       kind: st.kind || 'counsel',
+      targetYear: st.targetYear || null,       // 사주 보기 신년운세의 기준 연도
       people: (st.people || st.analyses || []).map((p) => (p.input ? p.input : p)),
       concern: st.concern || st.story || '',
       answer: st.answer,
@@ -1471,16 +1517,26 @@
     if (mode === 'saju') {
       setMode('saju');
       $('#sajuKind').value = rec.kind || 'counsel';
+      const annualRec = rec.kind === 'annual';
+      const recYear = annualRec ? (Number(rec.targetYear) || (kstYear() + 1)) : null;
+      if ($('#sajuAnnualYear') && annualRec) {
+        if (!Array.from($('#sajuAnnualYear').options).some((o) => Number(o.value) === recYear)) {
+          $('#sajuAnnualYear').insertAdjacentHTML('beforeend', `<option value="${recYear}">${recYear}년 ${reportGanzhiDual(reportYearGanzhi(recYear))}</option>`);
+        }
+        $('#sajuAnnualYear').value = String(recYear);
+      }
+      syncSajuKindUI();
       initPeople($('#sajuPeople'), Math.max(1, (rec.people || []).length));
       peopleIn($('#sajuPeople')).forEach((n, i) => fillPerson(n, rec.people[i]));
       syncAddButtons($('#sajuPeople'), $('#sajuAddWrap'), $('#sajuKind').value);
       $('#sajuConcern').value = rec.concern || '';
       try {
-        const analyses = analyzePeople(rec.people);
-        state.saju = { kind: rec.kind, people: rec.people, analyses, brief: rec.brief, concern: rec.concern, answer: rec.answer, followups: rec.followups || [], pairs: null };
+        const analyses = analyzePeople(rec.people, annualRec ? { targetYear: recYear } : null);
+        state.saju = { kind: rec.kind, targetYear: recYear, people: rec.people, analyses, brief: rec.brief, concern: rec.concern, answer: rec.answer, followups: rec.followups || [], pairs: null };
         $('#sajuEmpty').hidden = true;
         $('#sajuBody').hidden = false;
-        $('#sajuTitle').textContent = `${analyses.map((p) => p.name || '내담자').join(' · ')} 사주 풀이`;
+        const recNames = analyses.map((p) => p.name || '내담자').join(' · ');
+        $('#sajuTitle').textContent = annualRec ? `${recNames} ${recYear}년 신년운세` : `${recNames} 사주 풀이`;
         $('#sajuChartBox').innerHTML = analyses.map(chartHTML).join('<hr class="soft" />');
         $('#sajuPairBox').hidden = true;
         $('#sajuAnswer').innerHTML = renderMD(rec.answer);
@@ -1779,11 +1835,24 @@
     kind: 'general',         // 'general' 종합 분석지 / 'annual' 신년운세 분석지
     year: null,              // 기준 연도 (신년운세면 그 해의 세운·1~12월 월운·대운)
   };
-  const TOPIC_IDS = ['comprehensive', 'money', 'love', 'work', 'health', 'people'];
+  // 7번째 'annual' 은 주제 이름이 아니라 [신년운세] 바로 가기 — 누르면 분석지 유형도 신년운세가 된다 (v2.3.27)
+  const TOPIC_IDS = ['comprehensive', 'money', 'love', 'work', 'health', 'people', 'annual'];
+  const ANNUAL_TOPIC = { name: '신년운세', icon: '🎍', sub: '기준 연도의 세운과 1~12월 월운으로 보는 한 해 운세' };
 
   function topicMeta(id) {
+    if (id === 'annual') return ANNUAL_TOPIC;
     const T = window.ReportText ? window.ReportText.TOPIC : null;
     return (T && T[id]) || { name: '종합', icon: '🌌', sub: '' };
+  }
+
+  /** 일반 분석지에는 '신년운세' 주제가 남을 수 없다 — 주제를 종합으로 돌린다 */
+  function normalizeReportTopic() {
+    if (reportState.kind !== 'general') return;
+    const sel = $('#reportTopic');
+    if (sel && sel.value === 'annual') {
+      sel.value = 'comprehensive';
+      renderReportTopics();
+    }
   }
 
   function renderReportTopics() {
@@ -1799,14 +1868,26 @@
 
   function setReportTopic(id) {
     if (!TOPIC_IDS.includes(id)) id = 'comprehensive';
+    const cur = kstYear();
     $('#reportTopic').value = id;
+    if (id === 'annual') {
+      // 주제에서 신년운세를 누르면 분석지 유형도 신년운세로 — 기준 연도는 내년이 기본
+      reportState.kind = 'annual';
+      if (!reportState.year || reportState.year === cur) reportState.year = cur + 1;
+    } else if (reportState.kind === 'general') {
+      reportState.year = cur;
+    }
     renderReportTopics();
+    syncReportYearUI();
     renderBrandPreview();
     if (reportState.data && !reportState.aiBusy) {
       reportState.data.topic = id;
       reportState.edits = {};          // 주제를 바꾸면 쪽 내용이 달라진다 — 손본 본문은 원문으로 돌린다
       reportState.touched = new Set();
-      renderReport();
+      const wantAnnual = reportState.kind === 'annual';
+      const wantYear = wantAnnual ? reportState.year : cur;
+      if (!!reportState.data.annual !== wantAnnual || reportState.data.year !== wantYear) applyReportKindToBuilt();
+      else renderReport();
     }
   }
 
@@ -1975,7 +2056,7 @@
     const cur = kstYear();
     if (!reportState.year) reportState.year = cur;
     const years = [];
-    for (let y = cur - 1; y <= cur + 6; y++) years.push(y);
+    for (let y = cur - 1; y <= 2099; y++) years.push(y);       // v2.3.27 — 올해-1년부터 2099년까지
     sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}${y === cur ? ' (올해)' : y === cur + 1 ? ' (내년)' : ''}</option>`).join('');
     syncReportYearUI();
   }
@@ -2006,6 +2087,7 @@
     const cur = kstYear();
     if (reportState.kind === 'annual' && (!reportState.year || reportState.year === cur)) reportState.year = cur + 1;
     if (reportState.kind === 'general' && reportState.year !== cur) reportState.year = cur;
+    normalizeReportTopic();
     syncReportYearUI();
     renderBrandPreview();
     if (reportState.data && !reportState.aiBusy) applyReportKindToBuilt();
@@ -2014,10 +2096,11 @@
   /** 기준 연도를 바꾼다 — 올해가 아닌 해를 고르면 바로 신년운세로 바꾼다 */
   function setReportYear(year) {
     const y = Number(year);
-    if (!Number.isInteger(y) || y < 1900 || y > 2100) return;
+    if (!Number.isInteger(y) || y < 1900 || y > 2099) return;
     reportState.year = y;
     if (y !== kstYear()) reportState.kind = 'annual';
     else if (reportState.kind === 'annual') reportState.kind = 'general';
+    normalizeReportTopic();
     syncReportYearUI();
     renderBrandPreview();
     if (reportState.data && !reportState.aiBusy) applyReportKindToBuilt();
@@ -2030,9 +2113,11 @@
     if (!inputs.length) return;
     const annual = reportState.kind === 'annual';
     const year = annual ? reportState.year : null;
+    const topicSel = $('#reportTopic');
+    const topic = topicSel && TOPIC_IDS.includes(topicSel.value) ? topicSel.value : (reportState.data.topic || 'comprehensive');
     let analyses;
     try { analyses = analyzePeople(inputs, annual ? { targetYear: year } : null); } catch (e) { toast(e.message || '생년월일을 확인해 주세요.'); return; }
-    reportState.data = Object.assign({}, reportState.data, { analyses, annual, year: annual ? year : kstYear() });
+    reportState.data = Object.assign({}, reportState.data, { analyses, topic, annual, year: annual ? year : kstYear() });
     reportState.edits = {};
     reportState.touched = new Set();
     renderReport();
@@ -2439,6 +2524,7 @@
     const people = reportState.data.analyses.map((x) => x.input);
     setMode('saju');
     $('#sajuKind').value = 'counsel';
+    syncSajuKindUI();
     initPeople($('#sajuPeople'), people.length);
     peopleIn($('#sajuPeople')).forEach((n, i) => fillPerson(n, people[i]));
     $('#sajuConcern').value = reportState.data.concern || '';
@@ -3144,7 +3230,9 @@
     // 사주
     $('#sajuKind').addEventListener('change', () => {
       ensurePeopleCount($('#sajuPeople'), $('#sajuAddWrap'), $('#sajuKind').value);
+      syncSajuKindUI();
     });
+    if ($('#sajuAnnualYear')) $('#sajuAnnualYear').addEventListener('change', syncSajuKindUI);
     $('#sajuAddPerson').addEventListener('click', () => addPerson($('#sajuPeople'), $('#sajuAddWrap'), $('#sajuKind').value));
     $('#sajuGo').addEventListener('click', () => runSaju());
     $('#sajuChart').addEventListener('click', () => runSaju(true));
@@ -3841,6 +3929,7 @@
     if (want && ['saju', 'tarot', 'mixed', 'history', 'landing'].includes(want)) state.mode = want;
     initPeople($('#sajuPeople'), 1);
     initPeople($('#mixedPeople'), 1);
+    initSajuAnnualYearControl();
     initReportView();
     renderSpreadPicker();
     syncBrandForm();

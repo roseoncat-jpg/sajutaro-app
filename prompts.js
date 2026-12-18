@@ -214,6 +214,16 @@ ${AI티금칙}
 - 헤어지라·참으라 같은 결론을 대신 내리지 않는다. 무엇을 확인하면 스스로 정할 수 있는지 알려 준다.
 `.trim();
 
+  /* v2.3.27 — 사주 보기 [신년운세] 선택지: 기준 연도의 세운·1~12월 월운·그해 대운으로 풀이 */
+  const 신년운세 = `
+## 신년운세 상담에서 더 지킬 것
+- 자료의 '기준 연도'에 적힌 해의 세운과 1~12월 월운, 그 해에 서 있는 대운으로 그 한 해를 풀이한다.
+- '올해'라고 뭉뚱그리지 말고 기준 연도를 밝혀 말한다. 예: "2027년 정미(丁未)는…", "2027년 3월은…"
+- 월운은 양력 달 기준으로 1월부터 12월까지 짚고, 고민에 닿는 달은 몇 월인지 분명하게 말한다.
+- 기준 연도가 이미 지난 해라면 그 해가 어떻게 흘렀는지 돌아보는 풀이로 쓰고, 앞날은 기준 연도 다음 해부터 이어 말한다.
+- 성향 → 그 해의 큰 흐름(세운·대운) → 달별 흐름과 시기 → 해결방안 순서로 잇는다.
+`.trim();
+
   /* ─────────────────────── 상담실 이름·상담사 (브랜드) ─────────────────────── */
   // 내 브랜드 설정의 상호·상담사 닉네임을 지침 맨 앞에 넣는다.
   function persona(brand) {
@@ -230,6 +240,9 @@ ${AI티금칙}
     if (kind === 'reunion') {
       parts.push(한사람, 재회);
       if (many) parts.push(궁합추가);
+    } else if (kind === 'annual') {
+      parts.push(한사람, 신년운세);
+      if (many) parts.push(궁합추가);
     } else if (kind && kind !== 'personal' && kind !== 'counsel' && kind !== 'career' && kind !== 'money') {
       parts.push(궁합추가);
     } else {
@@ -238,10 +251,20 @@ ${AI티금칙}
     return parts.filter(Boolean).join('\n\n');
   }
 
-  function sajuUser({ brief, concern, kind }) {
-    const kinds = { personal: '개인 사주·운세', counsel: '개인 고민 상담', career: '이직 · 직업운 상담', money: '재물 · 금전운 상담', reunion: '재회 상담', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너 궁합' };
+  function sajuUser({ brief, concern, kind, targetYear }) {
+    const kinds = { personal: '개인 사주·운세', counsel: '개인 고민 상담', career: '이직 · 직업운 상담', money: '재물 · 금전운 상담', reunion: '재회 상담', annual: '신년운세 (연도별 운세)', love: '애정 궁합', family: '가족 궁합', business: '사업 파트너 궁합' };
+    const head = [`# 상담 종류: ${kinds[kind] || '사주 상담'}`];
+    if (kind === 'annual') {
+      const y = Number(targetYear) || null;
+      const S = root.Saju;
+      const gz = y && S && S.yearGanzhi ? S.yearGanzhi(y) : '';
+      const dual = gz ? `${S.koHanja ? S.koHanja(gz) : gz}(${gz})` : '';
+      head.push(y
+        ? `# 신년운세 기준 연도: ${y}년 ${dual} — ${y}년 ${dual} 신년운세다. 이 해의 세운과 1~12월 월운, 그해에 서 있는 대운으로 풀이하고 '올해'는 ${y}년을 뜻한다.`
+        : '# 신년운세 — 자료에 적힌 기준 연도의 세운과 1~12월 월운, 그해에 서 있는 대운으로 풀이한다.');
+    }
     return [
-      `# 상담 종류: ${kinds[kind] || '사주 상담'}`,
+      ...head,
       '',
       '# 내담자의 고민 (이 고민에 꼭 맞춰 답한다)',
       (concern || '').trim() || '(고민을 적지 않았다 — 이 사람에게 지금 가장 중요한 주제를 하나 골라 같은 형식으로 풀이한다)',

@@ -938,7 +938,10 @@
   const KIND_LABEL = {
     personal: '개인 사주·운세',
     counsel: '개인 고민 상담',
+    career: '이직 · 직업운 상담',
+    money: '재물 · 금전운 상담',
     reunion: '재회 상담',
+    annual: '신년운세 (연도별 운세)',
     love: '애정 궁합 (연인·부부)',
     family: '가족 궁합',
     business: '사업 파트너 궁합',
@@ -984,7 +987,8 @@
     parts.push(`# 상담 종류: ${KIND_LABEL[kind] || '사주 상담'}`);
     parts.push(`오늘 날짜: ${people[0].r.today.year}년 ${people[0].r.today.month}월 ${people[0].r.today.day}일 (이미 지난 달은 권하지 말 것)`);
     if (people[0].r.annual) {
-      parts.push(`기준 연도: ${people[0].r.currentYear}년 ${people[0].r.yearGanzhi}년 — 이 해의 세운과 1~12월 월운으로 쓰는 신년운세 분석지다. '올해'는 ${people[0].r.currentYear}년을 뜻한다.`);
+      const ay = people[0].r.currentYear, agz = people[0].r.yearGanzhi;
+      parts.push(`기준 연도: ${ay}년 ${koHanja(agz)}(${agz}) — 이 해의 세운과 1~12월 월운, 그해에 서 있는 대운으로 풀이하는 신년운세다. '올해'는 ${ay}년을 뜻한다.`);
     }
     parts.push('');
     parts.push('# 사주 자료');
@@ -1033,7 +1037,7 @@
       });
     }
     const good = a.months.filter((m) => ['정관', '정인', '정재', '식신'].includes(m.stemTenGod)).slice(0, 4);
-    if (good.length) out.push({ title: '🗓️ 앞으로 힘을 내기 좋은 달', body: `${good.map((m) => m.label).join(', ')}이 비교적 순하게 흘러가는 달이에요. 중요한 결정이나 시작은 이때 해 보세요.` });
+    if (good.length) out.push({ title: r.annual ? `🗓️ ${r.currentYear}년에 힘을 내기 좋은 달` : '🗓️ 앞으로 힘을 내기 좋은 달', body: `${good.map((m) => m.label).join(', ')}이 비교적 순하게 흘러가는 달이에요. 중요한 결정이나 시작은 이때 해 보세요.` });
     const habit = a.missing.length ? a.missing : a.strong;
     out.push({
       title: '✅ 오늘부터 할 수 있는 작은 숙제',

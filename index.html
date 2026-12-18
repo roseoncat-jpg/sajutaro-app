@@ -133,10 +133,16 @@
             <option value="money">재물 · 금전운 상담</option>
             <option value="reunion">재회 상담 (상대 사주 없어도)</option>
             <option value="personal">개인 사주·운세</option>
+            <option value="annual">신년운세 (연도별 운세 · 2099년까지)</option>
             <option value="love">애정 궁합 (연인·부부)</option>
             <option value="family">가족 궁합</option>
             <option value="business">사업 파트너 궁합</option>
           </select>
+        </div>
+        <div class="field" id="sajuAnnualYearField" hidden>
+          <label for="sajuAnnualYear">신년운세 기준 연도</label>
+          <select id="sajuAnnualYear" aria-label="신년운세 기준 연도"></select>
+          <p class="hint" id="sajuAnnualYearHint">그 해의 세운과 1~12월 월운, 그해에 서 있는 대운으로 신년운세를 풉니다.</p>
         </div>
 
         <div id="sajuPeople"></div>
@@ -392,6 +398,7 @@
             <option value="work">직업·적성</option>
             <option value="health">건강·생활</option>
             <option value="people">대인·관계</option>
+            <option value="annual">신년운세</option>
           </select>
         </div>
         <div class="field">
@@ -419,7 +426,7 @@
           <button type="button" class="btn primary" id="reportGo">📜 분석지 만들기</button>
           <button type="button" class="btn ghost" id="reportReset">처음부터</button>
         </div>
-        <p class="panel-foot">API 키 없이도 명리 기본 해석으로 60쪽 이상 나옵니다. 키가 있으면 분석지 아래 <b>[✨ AI로 깊이 쓰기]</b>로 주제별 해석을 더할 수 있어요.<br /><b>신년운세</b>를 고르면 기준 연도의 세운·1~12월 월운·대운으로 「2027년 정미(丁未) 신년운세 분석지」를 만듭니다.<br />태어난 시간은 0930처럼 치거나 <b>시진 선택</b>으로 골라도 됩니다.</p>
+        <p class="panel-foot">API 키 없이도 명리 기본 해석으로 60쪽 이상 나옵니다. 키가 있으면 분석지 아래 <b>[✨ AI로 깊이 쓰기]</b>로 주제별 해석을 더할 수 있어요.<br /><b>신년운세</b>는 주제나 분석지 유형에서 고르면 되고, 기준 연도(올해-1년~2099년, 기본 내년)의 세운·1~12월 월운·대운으로 「2027년 정미(丁未) 신년운세 분석지」를 만듭니다.<br />태어난 시간은 0930처럼 치거나 <b>시진 선택</b>으로 골라도 됩니다.</p>
       </div>
 
       <div class="panel result-panel" id="reportResult">
