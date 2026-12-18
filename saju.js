@@ -80,7 +80,8 @@
     { branches: ['亥', '卯', '未'], name: '목국' },
   ];
   const STEM_HAP_PAIRS = [['甲', '己'], ['乙', '庚'], ['丙', '辛'], ['丁', '壬'], ['戊', '癸']];
-  const STEM_CHUNG_PAIRS = [['甲', '庚'], ['乙', '辛'], ['丙', '壬'], ['丁', '癸'], ['戊', '甲'], ['己', '乙']];
+  // 천간충은 네 쌍뿐이다 — 甲庚·乙辛·丙壬·丁癸 (戊·己는 충이 없다)
+  const STEM_CHUNG_PAIRS = [['甲', '庚'], ['乙', '辛'], ['丙', '壬'], ['丁', '癸']];
 
   /* ────────────────────────── 도구 함수 ────────────────────────── */
   const mod = (n, m) => ((n % m) + m) % m;
@@ -417,6 +418,15 @@
   function yearGanzhi(year) {
     const y = Math.round(+year);
     return STEMS[mod(y - 4, 10)] + BRANCHES[mod(y - 4, 12)];
+  }
+
+  /** 천간·지지 한자의 한글 독음 — 丙午 → 병오 */
+  const HANJA_KO = {
+    甲: '갑', 乙: '을', 丙: '병', 丁: '정', 戊: '무', 己: '기', 庚: '경', 辛: '신', 壬: '임', 癸: '계',
+    子: '자', 丑: '축', 寅: '인', 卯: '묘', 辰: '진', 巳: '사', 午: '오', 未: '미', 申: '신', 酉: '유', 戌: '술', 亥: '해',
+  };
+  function koHanja(text) {
+    return String(text == null ? '' : text).split('').map((ch) => HANJA_KO[ch] || ch).join('');
   }
 
   function computeSeyun(dayStem, currentYear, span) {
@@ -1170,7 +1180,7 @@
     STEMS, STEMS_KO, BRANCHES, BRANCHES_KO, ANIMALS, ELEMENTS,
     EL_INFO, DAY_MASTER, TEN_GOD_EASY, STAGE_EASY, KIND_LABEL,
     solarToLunar, lunarToSolar, termsOfYear, termInstant, sunLongitude, todayKST,
-    fourPillars, tenGod, stage12, compute, analyze, yearGanzhi,
+    fourPillars, tenGod, stage12, compute, analyze, yearGanzhi, koHanja,
     upcomingMonths, yearMonths, pairReading, buildBrief, personBrief, basicReading,
     parseBirthDate, parseBirthTime, formatBirthDateInput,
     SIJIN, parseSiJin, monthSignal,

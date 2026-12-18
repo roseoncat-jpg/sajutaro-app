@@ -830,6 +830,11 @@
   function reportYearGanzhi(y) {
     return window.Saju.yearGanzhi ? window.Saju.yearGanzhi(y) : '';
   }
+  /** 한자 간지에 한글 독음을 함께 — 정미(丁未) */
+  function reportGanzhiDual(gz) {
+    const ko = window.Saju.koHanja ? window.Saju.koHanja(gz) : gz;
+    return ko === gz ? gz : `${ko}(${gz})`;
+  }
 
   async function runSaju(chartOnly) {
     const kindSel = $('#sajuKind');
@@ -1971,7 +1976,7 @@
     if (!reportState.year) reportState.year = cur;
     const years = [];
     for (let y = cur - 1; y <= cur + 6; y++) years.push(y);
-    sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportYearGanzhi(y)}${y === cur ? ' (올해)' : y === cur + 1 ? ' (내년)' : ''}</option>`).join('');
+    sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}${y === cur ? ' (올해)' : y === cur + 1 ? ' (내년)' : ''}</option>`).join('');
     syncReportYearUI();
   }
 
@@ -1982,13 +1987,13 @@
     const sel = $('#reportYear');
     if (sel) {
       if (!Array.from(sel.options).some((o) => Number(o.value) === reportState.year)) {
-        sel.insertAdjacentHTML('beforeend', `<option value="${reportState.year}">${reportState.year}년 ${reportYearGanzhi(reportState.year)}</option>`);
+        sel.insertAdjacentHTML('beforeend', `<option value="${reportState.year}">${reportState.year}년 ${reportGanzhiDual(reportYearGanzhi(reportState.year))}</option>`);
       }
       sel.value = String(reportState.year);
     }
     const hint = $('#reportYearHint');
     if (hint) {
-      const y = reportState.year, gz = reportYearGanzhi(y);
+      const y = reportState.year, gz = reportGanzhiDual(reportYearGanzhi(y));
       hint.textContent = reportState.kind === 'annual'
         ? `${y}년 ${gz}년 세운과 1월~12월 월운, 그해에 서 있는 대운을 기준으로 「${y}년 ${gz} 신년운세 분석지」를 씁니다.`
         : `오늘부터 앞으로 12달 월운과 올해(${y}년 ${gz}) 세운을 기준으로 종합 분석지를 씁니다.`;
@@ -2086,7 +2091,7 @@
     reportState.rep = rep;
     $('#reportEmpty').hidden = true;
     $('#reportBody').hidden = false;
-    $('#reportCount').textContent = `총 ${rep.count}쪽 · ${brand.name}${rep.meta.annual ? ` · ${rep.meta.year}년 ${rep.meta.yearGanzhi} 신년운세` : ''}`;
+    $('#reportCount').textContent = `총 ${rep.count}쪽 · ${brand.name}${rep.meta.annual ? ` · ${rep.meta.year}년 ${reportGanzhiDual(rep.meta.yearGanzhi)} 신년운세` : ''}`;
     if (Object.keys(reportState.edits).length) applyReportEdits(rep);
     const box = $('#reportPages');
     box.style.cssText = '';

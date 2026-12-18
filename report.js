@@ -27,6 +27,33 @@
 
   const DM_LABEL = { 甲: '갑목', 乙: '을목', 丙: '병화', 丁: '정화', 戊: '무토', 己: '기토', 庚: '경금', 辛: '신금', 壬: '임수', 癸: '계수' };
 
+  /* ────────────────────────── 한자 병기 ──────────────────────────
+     한자를 모르는 독자가 대부분이라, 분석지 글에 천간·지지 한자가 나오면
+     반드시 한글 독음을 함께 적는다. 예: 丙午 → 병오(丙午) */
+  const HANJA_KO = {
+    甲: '갑', 乙: '을', 丙: '병', 丁: '정', 戊: '무', 己: '기', 庚: '경', 辛: '신', 壬: '임', 癸: '계',
+    子: '자', 丑: '축', 寅: '인', 卯: '묘', 辰: '진', 巳: '사', 午: '오', 未: '미', 申: '신', 酉: '유', 戌: '술', 亥: '해',
+  };
+  const HANJA_RUN = /[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥]+/g;
+  function hanjaReading(run) {
+    return run.split('').map((c) => HANJA_KO[c] || c).join('');
+  }
+  /** 글자 사이의 한자 묶음에 한글 독음을 붙인다 — 이미 병기된 한글(한자)·한자(한글)는 그대로 둔다 */
+  function annotateHanjaText(text) {
+    return String(text).replace(HANJA_RUN, (m, offset, whole) => {
+      const before = whole.slice(0, offset);
+      const after = whole.slice(offset + m.length);
+      if (/[가-힣]\s*\($/.test(before) && after.startsWith(')')) return m;
+      if (/^\([가-힣\s·]+\)/.test(after)) return m;
+      return `${hanjaReading(m)}(${m})`;
+    });
+  }
+  /** HTML 본문에서 태그 밖의 글에만 한자 병기를 적용한다 */
+  function annotateHanjaHTML(html) {
+    if (html == null) return html;
+    return String(html).split(/(<[^>]*>)/g).map((part) => (part.charAt(0) === '<' ? part : annotateHanjaText(part))).join('');
+  }
+
   /** 받침 유무에 맞는 조사를 고른다 (나무는 / 불은) */
   function josa(word, withB, withoutB) {
     const w = String(word == null ? '' : word).trim();
@@ -102,8 +129,8 @@
     const row = (name, fn) => [name, ...cells.map((c) => ({ html: fn(c) }))];
     const elCls = (e) => 'rpt-el-' + (e || 'none');
     const rows = [
-      row('천간', (c) => (c.empty ? '<span class="rpt-dim">·</span>' : `<b class="${elCls(c.el.stem)}">${esc(c.stem)}</b><span class="rpt-sub">${esc(c.stemKo)}</span>`)),
-      row('지지', (c) => (c.empty ? '<span class="rpt-dim">·</span>' : `<b class="${elCls(c.el.branch)}">${esc(c.branch)}</b><span class="rpt-sub">${esc(c.branchKo)}</span>`)),
+      row('천간', (c) => (c.empty ? '<span class="rpt-dim">·</span>' : `<b class="${elCls(c.el.stem)}">${esc(c.stemKo)}(${esc(c.stem)})</b>`)),
+      row('지지', (c) => (c.empty ? '<span class="rpt-dim">·</span>' : `<b class="${elCls(c.el.branch)}">${esc(c.branchKo)}(${esc(c.branch)})</b>`)),
       row('오행', (c) => (c.empty ? '·' : `${esc(c.el.stem)}·${esc(c.el.branch)}`)),
       row('십성', (c) => esc(c.tenGod || '·')),
       row('지장간', (c) => esc(c.hidden || '·')),
@@ -114,11 +141,12 @@
   }
 
   /* ────────────────────────── 오행 막대·균형표 ────────────────────────── */
-  function barsHTML(counts, total) {
+  function barsHTML(counts, total, pctMap) {
     const T_ = T();
     return `<div class="rpt-bars">${T_.ELEMENTS.map((e) => {
       const n = counts[e] || 0;
-      const pct = total ? Math.round((n / total) * 100) : 0;
+      // 비율은 도넛·균형표와 같은 값(최대잔여법, 합계 100%)을 쓴다
+      const pct = pctMap && pctMap[e] != null ? pctMap[e] : (total ? Math.round((n / total) * 100) : 0);
       return `<div class="rpt-bar-row">
         <span class="rpt-bar-label">${T_.EL[e].emoji} ${T_.EL[e].name}</span>
         <span class="rpt-bar-track"><span class="rpt-bar-fill rpt-fill-${e}" style="width:${Math.max(pct, 2)}%"></span></span>
@@ -129,11 +157,11 @@
 
   function balanceTable(a) {
     const T_ = T();
-    const total = a.total || 1;
+    const pctMap = ohaengPct(a);
     const rows = T_.ELEMENTS.map((e) => {
       const n = a.counts[e] || 0;
       const state = n === 0 ? '없음' : n >= 4 ? '아주 많음' : n >= 3 ? '많음' : n <= 1 ? '적음' : '보통';
-      return [T_.EL[e].name, `${n}개`, `${Math.round((n / total) * 100)}%`, state, n >= 3 ? '덜어 내기' : n <= 1 ? T_.EL[e].act.split(',')[0].trim() : '그대로 두기'];
+      return [T_.EL[e].name, `${n}개`, `${pctMap[e]}%`, state, n >= 3 ? '덜어 내기' : n <= 1 ? T_.EL[e].act.split(',')[0].trim() : '그대로 두기'];
     });
     return table(['오행', '개수', '비율', '상태', '생활에서 할 일'], rows, 'rpt-balance');
   }
@@ -202,6 +230,13 @@
    * 오행 비율을 SVG 도넛으로 그린다. (막대·상생상극 도표와 같은 오행 색을 쓴다)
    * 비율은 반올림 오차가 없도록 최대잔여법으로 100%를 맞춘다.
    */
+  /** 오행 비율(%)을 최대잔여법으로 한 벌만 구한다 — 막대·균형표·도넛이 같은 값을 쓴다 */
+  function ohaengPct(a) {
+    const out = {};
+    for (const x of donutParts(a)) out[x.e] = x.pct;
+    return out;
+  }
+
   function donutParts(a) {
     const T_ = T();
     const total = a.total || 1;
@@ -309,7 +344,7 @@
         <div class="rpt-cover-frame">
           <div class="rpt-cover-top">
             <span class="rpt-cover-brand">${esc(txt.brand)}</span>
-            <span class="rpt-cover-sub">${meta.annual ? '新年運勢 分析書' : '命理分析書'}</span>
+            <span class="rpt-cover-sub">${meta.annual ? '신년운세 분석서(新年運勢分析書)' : '명리 분석서(命理分析書)'}</span>
           </div>
           <div class="rpt-cover-mid">
             <div class="rpt-cover-ornament"><span></span><i>☾</i><span></span></div>
@@ -377,9 +412,10 @@
     out.push(page(meta, ch, '오행의 분포 — 무엇이 많고 무엇이 비었나', `
       <h2 class="rpt-h2">오행의 분포</h2>
       ${lead('여덟 글자를 나무·불·흙·쇠·물 다섯 기운으로 나눠 세어 봤습니다. 많은 기운은 타고난 무기이고, 적은 기운은 생활로 채우면 됩니다.')}
-      ${barsHTML(a.counts, a.total)}
+      ${barsHTML(a.counts, a.total, ohaengPct(a))}
       ${balanceTable(a)}
       ${p(`여덟 글자를 세는 기준은 천간 넷과 지지 넷, 모두 여덟 개입니다. 태어난 시간을 모르면 시주를 빼고 여섯 개로 셉니다. 그래서 시간을 모르는 사주는 분포가 조금 단순하게 보입니다.`)}
+      ${p(`오행 개수는 천간과 지지의 대표 오행만 셉니다. 지지 속에 숨어 있는 지장간(중기·여기)까지 더하면 개수가 달라지므로, 이 분석지의 막대·균형표·도넛은 모두 천간·지지 여덟 글자(시간을 모르면 여섯 글자) 기준으로 통일했습니다. 비율도 세 표가 같은 값(합계 100%)을 씁니다.`)}
       ${p(`많은 기운은 이미 잘 쓰고 있는 힘이고, 적은 기운은 아직 손에 쥐지 않은 힘입니다. 많은 기운을 억지로 줄이려 애쓰기보다, 그 힘을 나눌 곳을 찾는 편이 훨씬 편합니다.`)}
       ${box('분포에서 먼저 보이는 것', `<p>${esc(callName(a))}은 <b>${a.strong.map((e) => T_.EL[e].name).join(' · ')}</b>의 기운이 가장 많고, ${a.missing.length ? `<b>${a.missing.map((e) => T_.EL[e].name).join(' · ')}</b>의 기운은 원국에 거의 없습니다.` : '다섯 기운이 모두 원국에 있습니다.'} ${a.weak.length && !a.missing.length ? `가장 적은 기운은 <b>${a.weak.map((e) => T_.EL[e].name).join(' · ')}</b>입니다.` : ''}</p><p>없는 기운은 흠이 아닙니다. 그 기운이 하는 일을 생활 습관으로 대신하면 됩니다. 이 분석지의 마지막 장(처방과 개운)에 그 방법을 정리해 두었어요.</p>`, 'accent')}
     `));
@@ -427,7 +463,7 @@
       ${h3('사람을 대하는 방식')}
       ${p(`${esc(T_.EL[a.dm.el].outer.split('.')[0])}는 사람을 만날 때 ${esc(elSentence(a, a.dm.el))} 그래서 처음 만난 사람에게는 ${esc(a.strength === 'strong' ? '내 기준을 먼저 보이는 편' : '상대의 속도를 먼저 살피는 편')}입니다. 가까워질수록 말수가 ${esc(a.dm.el === '수' || a.dm.el === '금' ? '줄어드는' : '늘어나는')} 쪽이니, 상대가 서운해하지 않게 한마디를 더해 주세요.`)}
       ${h3('돈을 다루는 방식')}
-      ${p(`이 사주는 ${esc(a.counts['정재'] + a.counts['편재'] >= 2 ? '돈이 눈에 보이는 쪽' : '돈이 사람과 일을 거쳐 오는 쪽')}입니다. ${esc(T_.EL[a.dm.el].word)}을 쓰는 일에서 돈이 따라오니, 시키는 일만 하면 재물이 늦습니다.`)}
+      ${p(`이 사주는 ${esc(((tenGodCounts(a)['정재'] || 0) + (tenGodCounts(a)['편재'] || 0)) >= 2 ? '돈이 눈에 보이는 쪽' : '돈이 사람과 일을 거쳐 오는 쪽')}입니다. ${esc(T_.EL[a.dm.el].word)}을 쓰는 일에서 돈이 따라오니, 시키는 일만 하면 재물이 늦습니다.`)}
       ${box('이 사람의 무기', `<p><b>${esc(T_.DM[a.r.dayStem].gift)}</b>. 이 힘은 ${esc(T_.EL[a.dm.el].job)}에서 가장 잘 드러납니다.</p>`, 'gold')}
     `));
 
@@ -476,6 +512,7 @@
       <h2 class="rpt-h2">십신의 배치</h2>
       ${lead('십신은 여덟 글자가 나와 어떤 관계를 맺고 있는지를 열 가지 이름으로 부른 것입니다. 재물·일·사람·배움이 어느 자리에 있는지 보여 줘요.')}
       ${table(['자리', '간지', '천간 십신', '지지 십신'], rows, 'rpt-ten-table')}
+      ${p(`십신 개수는 천간과 지지의 정기(그 자리의 주인 글자)만 셉니다. 일간(나 자신)은 십신 이름에서 빠지고, 지장간의 중기·여기는 넣지 않습니다. 그래서 네 기둥이면 천간 3 + 지지 4, 모두 <b>일곱 글자</b>의 십신을 셉니다(태어난 시간을 모르면 다섯 글자). 위 표의 천간 십신·지지 십신과 아래 개수가 같은 기준입니다.`)}
       ${box('많은 순서', `<p>${sorted.map(([k, v]) => `<b>${esc(k)}</b> ${v}개`).join(' · ')}</p><p>가장 많은 <b>${esc(top[0] || '-')}</b>의 기운이 이 사람의 기본 동력입니다. ${top[0] ? esc(T_.TEN_GOD[top[0]].one) + '이에요.' : ''}</p>`, 'accent')}
       ${h3('비어 있는 십신')}
       ${p(`${Object.keys(T_.TEN_GOD).filter((k) => !counts[k]).map((k) => `<b>${esc(k)}</b>`).join(' · ') || '모든 십신이 하나씩은 있습니다.'} ${Object.keys(T_.TEN_GOD).filter((k) => !counts[k]).length ? '이 자리들은 타고난 힘이 아니라 배워서 채우는 자리입니다. 비어 있다고 모자란 사람이 아니라, 그 자리를 의식적으로 써 보면 삶이 넓어지는 사람입니다.' : '십신이 고르게 있어 어느 한쪽으로 치우치지 않습니다. 대신 강하게 튀는 재능도 적으니, 하나를 골라 깊게 파는 쪽이 좋습니다.'}`)}
@@ -728,8 +765,9 @@
 
     out.push(page(meta, ch, '대운표 — 10년마다 바뀌는 큰 흐름', `
       <h2 class="rpt-h2">대운표</h2>
-      ${lead(`대운은 10년마다 바뀌는 큰 계절입니다. ${esc(callName(a))}은 ${du.forward ? '순행' : '역행'}으로 대운이 흐르고, ${du.startAge}세부터 첫 대운이 시작됐어요.`)}
-      ${table(['나이', '시작 연도', '간지', '천간 십성', '지지 십성', '운성'], tableRows, 'rpt-daeun-table')}
+      ${lead(`대운은 10년마다 바뀌는 큰 계절입니다. ${esc(callName(a))}은 ${du.forward ? '순행' : '역행'}으로 대운이 흐르고, 만 나이 ${du.startAge}세부터 첫 대운이 시작됐어요.`)}
+      ${table(['만 나이', '시작 연도', '간지', '천간 십성', '지지 십성', '운성'], tableRows, 'rpt-daeun-table')}
+      ${p('대운표의 나이와 시작 연도는 모두 만 나이 기준입니다. 표의 시작 연도는 태어난 해에 대운 시작 나이를 더해 잡았습니다.')}
       ${p(`대운은 10년마다 바뀌는 큰 계절이라, 그 계절에 무엇을 심느냐가 다음 계절의 수확을 정합니다. 그래서 대운을 볼 때는 '무엇이 들어오는가'보다 '그때 나는 무엇을 하고 있었는가'를 함께 봅니다.`)}
       ${p(`표에서 천간은 겉으로 드러나는 일, 지지는 속으로 흐르는 마음을 뜻합니다. 두 글자가 다르면 겉과 속이 다른 10년이 됩니다.`)}
       ${box(meta.annual ? `${meta.year}년에 서 있는 자리` : '지금 서 있는 자리', `<p>${meta.annual ? `${meta.year}년의 만 나이 ${a.r.currentAge}세` : `지금 만 ${a.r.currentAge}세`}, <b>${du.current ? `${du.current.startAge}~${du.current.endAge}세 ${esc(du.current.ganzhi)} 대운` : '대운이 바뀌는 자리'}</b>에 있습니다. ${du.current ? esc(FLOW_LINE(du.current)) : '한 계절이 끝나고 다음 계절로 넘어가는 때라, 마음이 들뜨는 것이 자연스럽습니다.'}</p>`, 'accent')}
@@ -1665,6 +1703,12 @@
 
     const pages = [coverPage(a, opts, meta), tocPage(chapters, meta), ...content];
     pages.forEach((pg, i) => { pg.no = i + 1; });
+    // 한자 병기 — 표지·본문·표·박스의 모든 천간·지지 한자에 한글 독음을 함께 적는다
+    for (const pg of pages) {
+      if (pg.html) pg.html = annotateHanjaHTML(pg.html);
+      if (pg.body) pg.body = annotateHanjaHTML(pg.body);
+      if (pg.title) pg.title = annotateHanjaText(pg.title);
+    }
 
     return {
       meta, pages, chapters,

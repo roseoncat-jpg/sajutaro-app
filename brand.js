@@ -143,6 +143,17 @@
     const y = Math.round(+year);
     return GAN[((y - 4) % 10 + 10) % 10] + JI[((y - 4) % 12 + 12) % 12];
   }
+  /** 한자 간지의 한글 독음 — 丁未 → 정미 */
+  function koHanja(text) {
+    if (root.Saju && root.Saju.koHanja) return root.Saju.koHanja(text);
+    const KO = '갑을병정무기경신임계';
+    const JIKO = '자축인묘진사오미신유술해';
+    return String(text == null ? '' : text).split('').map((c) => {
+      const i = GAN.indexOf(c); if (i >= 0) return KO[i];
+      const j = JI.indexOf(c); if (j >= 0) return JIKO[j];
+      return c;
+    }).join('');
+  }
 
   /** 표지 위에 올리는 글자 — 신년운세면 기준 연도를 넣는다 */
   function coverText(brand, opts) {
@@ -157,7 +168,7 @@
       brand: b.name,
       counselor: b.counselor,
       name: o.name ? `${o.name}님` : '내담자님',
-      title: annual ? `${yr}년 ${gz} 신년운세 분석지` : t.title,
+      title: annual ? `${yr}년 ${koHanja(gz)}(${gz}) 신년운세 분석지` : t.title,
       short: annual ? `${t.short} 신년운세` : t.short,
       topicKey,
       annual,
@@ -242,7 +253,7 @@
   }
 
   const Brand = {
-    DEFAULT, FONTS, COVERS, TOPIC_REPORT, yearGanzhi,
+    DEFAULT, FONTS, COVERS, TOPIC_REPORT, yearGanzhi, koHanja,
     normalize, fontOf, cssVars, apply, coverPlan, coverText, previewHTML, readImage, luminance,
   };
   root.Brand = Brand;
