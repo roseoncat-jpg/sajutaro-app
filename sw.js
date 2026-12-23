@@ -82,19 +82,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 나머지 파일은 저장된 것 먼저, 뒤에서 새 것으로 갱신
+  // 나머지 파일도 새 것을 먼저(온라인이면) — 저장된 것은 네트워크가 안 될 때만 쓴다.
+  // (v2.3.31: 저장된 것을 먼저 주면 새 화면(HTML)과 옛 코드(app.js)가 섞여 새 단추가
+  //  안 먹는 순간이 생겨서, 온라인일 때는 늘 새 파일을 받는다. 오프라인은 저장본으로 연다)
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req, { cache: 'no-cache' })
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(req, { cache: 'no-cache' })
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(req))
   );
 });
