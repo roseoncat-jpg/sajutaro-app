@@ -298,6 +298,18 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
 }
 .pdf-bottom-hint { font-size: .82em; color: var(--text-dim); line-height: 1.5; }
 .rpt-bottom-bar { justify-content: center; margin: 26px 0 8px; text-align: center; }
+/* ↑ 맨 위로 — PDF 저장 단추 옆의 보조 단추 (v2.3.31) — 짙은 바탕·금 테두리로 주 단추와 구분된다 */
+.pdf-top-btn {
+  min-height: 52px; padding: .72em 1.35em; font-size: 1.02em; font-weight: 700;
+  letter-spacing: -.01em; color: var(--gold); border: 1px solid var(--gold-dark);
+  background: transparent;
+}
+.pdf-top-btn:hover { background: rgba(232, 192, 125, .12); border-color: var(--gold); }
+@media (max-width: 480px) {
+  .pdf-bottom-bar { padding: 14px 12px; gap: 10px; }
+  .pdf-bottom-btn { padding: .66em 1.15em; font-size: 1em; }
+  .pdf-top-btn { padding: .66em .95em; font-size: .95em; min-height: 48px; }
+}
 
 /* 📄 PDF 저장 진행률 (노안도 읽기 크게) */
 .pdf-progress {

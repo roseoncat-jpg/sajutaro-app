@@ -291,6 +291,9 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  /** ↑ 맨 위로 — 결과 맨 아래에서 바로 위쪽 메뉴로 돌아간다 (v2.3.31) */
+  function scrollToTop() { window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
   function showResult(viewId) {
     const v = $('#view-' + viewId);
     if (v) v.classList.add('showing-result');
@@ -3194,6 +3197,9 @@
 
   /* ────────────────────────── 이벤트 연결 ────────────────────────── */
   function bind() {
+    // ↑ 맨 위로 — 하단 PDF 바 옆 보조 버튼 (v2.3.31)
+    $$('.pdf-top-btn').forEach((b) => b.addEventListener('click', scrollToTop));
+
     // 잠금
     $('#gateForm').addEventListener('submit', async (e) => {
       e.preventDefault();
