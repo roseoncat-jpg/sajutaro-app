@@ -366,7 +366,7 @@
         </div>
         <div class="field full">
           <label>생년월일</label>
-          <input class="p-date" type="text" inputmode="numeric" pattern="[0-9-]*" autocomplete="off" spellcheck="false"
+          <input class="p-date" type="text" inputmode="numeric" pattern="[0-9\\-]*" autocomplete="off" spellcheck="false"
                  maxlength="10" placeholder="예: 19850415 또는 1985-04-15" aria-label="생년월일 (숫자 8자리, 예: 19850415)" />
           <p class="field-msg p-date-msg" hidden></p>
         </div>
@@ -840,16 +840,20 @@
     return ko === gz ? gz : `${ko}(${gz})`;
   }
 
-  /* ───────────── 사주 보기 신년운세 기준 연도 (v2.3.27) ───────────── */
-  /** #sajuAnnualYear — 올해-1년부터 2099년까지, 기본값은 내년 */
+  /* ───────────── 사주 보기 신년운세 기준 연도 (v2.3.27 · v2.3.28 라벨 정리) ───────────── */
+  /** 신년운세 기본 기준 연도 — 2027년 이상(Math.max(2027, cur)). 12월에도 1월 오픈 때도 2027년 정미(丁未) */
+  function defaultAnnualYear() {
+    return Math.max(2027, kstYear());
+  }
+  /** #sajuAnnualYear — 현재 연도-1년부터 2099년까지, 연도·간지만 표시 (v2.3.28 — (올해)·(내년) 꼬리표 제거) */
   function initSajuAnnualYearControl() {
     const sel = $('#sajuAnnualYear');
     if (!sel) return;
     const cur = kstYear();
     const years = [];
     for (let y = cur - 1; y <= 2099; y++) years.push(y);
-    sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}${y === cur ? ' (올해)' : y === cur + 1 ? ' (내년)' : ''}</option>`).join('');
-    sel.value = String(cur + 1);
+    sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}</option>`).join('');
+    sel.value = String(defaultAnnualYear());
     syncSajuKindUI();
   }
 
@@ -870,11 +874,11 @@
     }
   }
 
-  /** 신년운세 기준 연도 — 고른 해가 없으면 내년 */
+  /** 신년운세 기준 연도 — 고른 해가 없으면 기본 신년운세 연도(2027년 이상) */
   function sajuAnnualTargetYear() {
     const sel = $('#sajuAnnualYear');
     const y = sel ? Number(sel.value) : NaN;
-    return Number.isInteger(y) && y >= 1900 && y <= 2099 ? y : kstYear() + 1;
+    return Number.isInteger(y) && y >= 1900 && y <= 2099 ? y : defaultAnnualYear();
   }
 
   async function runSaju(chartOnly) {
@@ -1835,7 +1839,7 @@
     kind: 'general',         // 'general' 종합 분석지 / 'annual' 신년운세 분석지
     year: null,              // 기준 연도 (신년운세면 그 해의 세운·1~12월 월운·대운)
   };
-  // 7번째 'annual' 은 주제 이름이 아니라 [신년운세] 바로 가기 — 누르면 분석지 유형도 신년운세가 된다 (v2.3.27)
+  // 7번째 'annual' 은 주제 이름이자 [신년운세] — 고르면 reportState.kind = 'annual', 나머지 6개 주제는 'general' (v2.3.28)
   const TOPIC_IDS = ['comprehensive', 'money', 'love', 'work', 'health', 'people', 'annual'];
   const ANNUAL_TOPIC = { name: '신년운세', icon: '🎍', sub: '기준 연도의 세운과 1~12월 월운으로 보는 한 해 운세' };
 
@@ -1870,11 +1874,12 @@
     if (!TOPIC_IDS.includes(id)) id = 'comprehensive';
     const cur = kstYear();
     $('#reportTopic').value = id;
+    // v2.3.28 — 분석지 유형 버튼을 없애고 주제 하나가 유형까지 정한다: 신년운세 = annual, 나머지 6개 = general
     if (id === 'annual') {
-      // 주제에서 신년운세를 누르면 분석지 유형도 신년운세로 — 기준 연도는 내년이 기본
       reportState.kind = 'annual';
-      if (!reportState.year || reportState.year === cur) reportState.year = cur + 1;
-    } else if (reportState.kind === 'general') {
+      if (!reportState.year || reportState.year === cur) reportState.year = defaultAnnualYear();
+    } else {
+      reportState.kind = 'general';
       reportState.year = cur;
     }
     renderReportTopics();
@@ -2049,43 +2054,45 @@
     renderCoverGalleries();
   }
 
-  /* ───────────── 분석지 유형 · 기준 연도 (v2.3.26 신년운세) ───────────── */
+  /* ───────────── 기준 연도 (v2.3.26 신년운세 · v2.3.28 라벨 정리) ───────────── */
   function initReportYearControl() {
     const sel = $('#reportYear');
     if (!sel) return;
     const cur = kstYear();
-    if (!reportState.year) reportState.year = cur;
+    if (!reportState.year) reportState.year = reportState.kind === 'annual' ? defaultAnnualYear() : cur;
     const years = [];
-    for (let y = cur - 1; y <= 2099; y++) years.push(y);       // v2.3.27 — 올해-1년부터 2099년까지
-    sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}${y === cur ? ' (올해)' : y === cur + 1 ? ' (내년)' : ''}</option>`).join('');
+    for (let y = cur - 1; y <= 2099; y++) years.push(y);       // v2.3.27 — 현재 연도-1년부터 2099년까지
+    sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}</option>`).join('');
     syncReportYearUI();
   }
 
   function syncReportYearUI() {
     const cur = kstYear();
-    if (!reportState.year) reportState.year = reportState.kind === 'annual' ? cur + 1 : cur;
-    $$('#reportKinds .seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rkind === reportState.kind)));
+    if (!reportState.year) reportState.year = reportState.kind === 'annual' ? defaultAnnualYear() : cur;
     const sel = $('#reportYear');
     if (sel) {
       if (!Array.from(sel.options).some((o) => Number(o.value) === reportState.year)) {
         sel.insertAdjacentHTML('beforeend', `<option value="${reportState.year}">${reportState.year}년 ${reportGanzhiDual(reportYearGanzhi(reportState.year))}</option>`);
       }
       sel.value = String(reportState.year);
+      sel.setAttribute('aria-label', reportState.kind === 'annual' ? '신년운세 기준 연도' : '기준 연도');
     }
+    const lbl = $('#reportYearLabel');
+    if (lbl) lbl.textContent = reportState.kind === 'annual' ? '신년운세 기준 연도' : '기준 연도';
     const hint = $('#reportYearHint');
     if (hint) {
       const y = reportState.year, gz = reportGanzhiDual(reportYearGanzhi(y));
       hint.textContent = reportState.kind === 'annual'
-        ? `${y}년 ${gz}년 세운과 1월~12월 월운, 그해에 서 있는 대운을 기준으로 「${y}년 ${gz} 신년운세 분석지」를 씁니다.`
-        : `오늘부터 앞으로 12달 월운과 올해(${y}년 ${gz}) 세운을 기준으로 종합 분석지를 씁니다.`;
+        ? `${y}년 ${gz}의 세운과 1~12월 월운, 그해에 서 있는 대운으로 「${y}년 ${gz} 신년운세 분석지」를 씁니다.`
+        : `${y}년 ${gz} 세운과 오늘부터 12달 월운을 기준으로 씁니다. 신년운세는 주제에서 [신년운세]를 고르거나 기준 연도를 다른 해로 바꾸면 됩니다.`;
     }
   }
 
-  /** 분석지 유형을 바꾼다 — 신년운세는 내년을 기본으로 잡는다 */
+  /** 분석지 유형을 바꾼다 — 신년운세는 2027년 이상(Math.max(2027, cur))을 기본으로 잡는다 (v2.3.28: 주제 하나가 유형을 정한다) */
   function setReportKind(kind) {
     reportState.kind = kind === 'annual' ? 'annual' : 'general';
     const cur = kstYear();
-    if (reportState.kind === 'annual' && (!reportState.year || reportState.year === cur)) reportState.year = cur + 1;
+    if (reportState.kind === 'annual' && (!reportState.year || reportState.year === cur)) reportState.year = defaultAnnualYear();
     if (reportState.kind === 'general' && reportState.year !== cur) reportState.year = cur;
     normalizeReportTopic();
     syncReportYearUI();
@@ -2093,7 +2100,7 @@
     if (reportState.data && !reportState.aiBusy) applyReportKindToBuilt();
   }
 
-  /** 기준 연도를 바꾼다 — 올해가 아닌 해를 고르면 바로 신년운세로 바꾼다 */
+  /** 기준 연도를 바꾼다 — 현재 연도가 아닌 해를 고르면 그 해의 신년운세로 바꾼다 */
   function setReportYear(year) {
     const y = Number(year);
     if (!Number.isInteger(y) || y < 1900 || y > 2099) return;
@@ -3564,12 +3571,7 @@
         setReportTopic(b.dataset.topic);
       });
       $('#reportTopic').addEventListener('change', () => setReportTopic($('#reportTopic').value));
-      if ($('#reportKinds')) {
-        $('#reportKinds').addEventListener('click', (e) => {
-          const b = e.target.closest('.seg-btn');
-          if (b) setReportKind(b.dataset.rkind);
-        });
-      }
+      // v2.3.28 — 중복이던 분석지 유형 버튼은 없앴다. 유형은 위 주제 하나가 정한다.
       if ($('#reportYear')) {
         $('#reportYear').addEventListener('change', () => setReportYear($('#reportYear').value));
       }

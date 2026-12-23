@@ -402,16 +402,9 @@
           </select>
         </div>
         <div class="field">
-          <label>분석지 유형</label>
-          <div class="seg" id="reportKinds" role="radiogroup" aria-label="분석지 유형">
-            <button type="button" class="seg-btn" data-rkind="general" aria-pressed="true">종합 분석지</button>
-            <button type="button" class="seg-btn" data-rkind="annual" aria-pressed="false">신년운세</button>
-          </div>
-        </div>
-        <div class="field">
-          <label for="reportYear">기준 연도</label>
+          <label for="reportYear" id="reportYearLabel">기준 연도</label>
           <select id="reportYear" aria-label="기준 연도"></select>
-          <p class="hint" id="reportYearHint">오늘부터 앞으로 12달 월운과 올해 세운을 기준으로 종합 분석지를 씁니다.</p>
+          <p class="hint" id="reportYearHint">오늘부터 앞으로 12달 월운과 세운을 기준으로 씁니다. 신년운세는 주제에서 [신년운세]를 고르면 됩니다.</p>
         </div>
         <div class="field">
           <label>표지</label>
@@ -426,7 +419,7 @@
           <button type="button" class="btn primary" id="reportGo">📜 분석지 만들기</button>
           <button type="button" class="btn ghost" id="reportReset">처음부터</button>
         </div>
-        <p class="panel-foot">API 키 없이도 명리 기본 해석으로 60쪽 이상 나옵니다. 키가 있으면 분석지 아래 <b>[✨ AI로 깊이 쓰기]</b>로 주제별 해석을 더할 수 있어요.<br /><b>신년운세</b>는 주제나 분석지 유형에서 고르면 되고, 기준 연도(올해-1년~2099년, 기본 내년)의 세운·1~12월 월운·대운으로 「2027년 정미(丁未) 신년운세 분석지」를 만듭니다.<br />태어난 시간은 0930처럼 치거나 <b>시진 선택</b>으로 골라도 됩니다.</p>
+        <p class="panel-foot">API 키 없이도 명리 기본 해석으로 60쪽 이상 나옵니다. 키가 있으면 분석지 아래 <b>[✨ AI로 깊이 쓰기]</b>로 주제별 해석을 더할 수 있어요.<br /><b>신년운세</b>는 주제에서 [신년운세]를 고르거나 기준 연도를 다른 해로 바꾸면 되고, 고른 해의 세운·1~12월 월운·대운으로 「2027년 정미(丁未) 신년운세 분석지」를 만듭니다.<br />태어난 시간은 0930처럼 치거나 <b>시진 선택</b>으로 골라도 됩니다.</p>
       </div>
 
       <div class="panel result-panel" id="reportResult">
