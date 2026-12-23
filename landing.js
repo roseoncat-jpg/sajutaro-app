@@ -14,7 +14,7 @@
   'use strict';
 
   /*
-   * 대표 이미지 4종 — 고화질 동양풍·타로 일러스트 (assets/landing/*.webp)
+   * 대표 이미지 5종 — 고화질 동양풍·타로 일러스트 (assets/landing/*.webp)
    *  · src: 실제 그림. 앱 화면에서는 이 주소로 바로 그리고, 내보내는 landing.html
    *    안에는 data: 로 바꿔 넣는다 (heroDataURL).
    *  · bg: 그림이 아직 안 떴을 때 깔리는 같은 분위기의 그라데이션.
@@ -26,9 +26,9 @@
       bg: 'radial-gradient(130% 100% at 50% 20%, #fff7ea 0%, #f8e3d6 55%, #edd0c0 100%)',
     },
     {
-      id: 'hanok', name: '달빛 한옥', dark: true, ink: '#f8f2e6',
+      id: 'hanok', name: '아침 한옥', dark: false, ink: '#2b1b18',
       src: 'assets/landing/hanok.webp',
-      bg: 'radial-gradient(130% 100% at 72% 6%, #33405e 0%, #1e2a44 52%, #0d1424 100%)',
+      bg: 'radial-gradient(130% 100% at 50% 16%, #fffaf2 0%, #fbe6dc 55%, #f3d3c6 100%)',
     },
     {
       id: 'tarot', name: '금박 타로', dark: true, ink: '#f6efff',
@@ -36,14 +36,14 @@
       bg: 'radial-gradient(130% 100% at 50% 10%, #4a3060 0%, #2c2044 54%, #150f22 100%)',
     },
     {
-      id: 'plum', name: '매화 서재', dark: true, ink: '#fdf6e6',
+      id: 'plum', name: '매화 서재', dark: false, ink: '#2b1b18',
       src: 'assets/landing/plum.webp',
-      bg: 'radial-gradient(130% 100% at 60% 8%, #6a5a44 0%, #443a2c 54%, #241d16 100%)',
+      bg: 'radial-gradient(130% 100% at 50% 16%, #fffaf0 0%, #f7e7cf 55%, #e8d0ad 100%)',
     },
     {
-      id: 'moon', name: '청월 밤하늘', dark: true, ink: '#eef6ff',
+      id: 'moon', name: '황금 초승달', dark: false, ink: '#2b1b18',
       src: 'assets/landing/moon.webp',
-      bg: 'radial-gradient(130% 100% at 62% 10%, #23445c 0%, #172c42 54%, #0a1420 100%)',
+      bg: 'radial-gradient(130% 100% at 50% 12%, #f6fafe 0%, #e6eff8 55%, #d3e0ef 100%)',
     },
   ];
 
@@ -169,7 +169,7 @@
   function brandInfo(brand) {
     const b = brand || {};
     return {
-      name: String(b.name || '운명상담실').trim().slice(0, 24) || '운명상담실',
+      name: String(b.name || '').trim().slice(0, 24),
       counselor: String(b.counselor || '상담사').trim().slice(0, 20) || '상담사',
       point: /^#[0-9a-fA-F]{6}$/.test(b.point || '') ? b.point : '#c9a25f',
     };
@@ -438,7 +438,7 @@
     const btnInk = luminance(accent) > 0.62 ? '#241d24' : '#ffffff';
     const font = fontOf(s.fontId);
     const o = opts || {};
-    const title = (b.name + ' · ' + s.headline).slice(0, 70);
+    const title = ((b.name ? b.name + ' · ' : '') + s.headline).slice(0, 70);
     // '상담사'는 닉네임을 정하지 않은 기본값 — 이름 뒤 조사가 어색해지지 않게 나눈다
     const who = b.counselor === '상담사' ? '상담사가' : esc(b.counselor) + ' 님이';
     const navItems = navList(s);
@@ -513,7 +513,7 @@
       '<meta charset="utf-8">',
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
       '<title>' + esc(title) + '</title>',
-      '<meta name="description" content="' + esc((s.sub || b.name + ' 사주·타로 상담').replace(/\n/g, ' ')) + '">',
+      '<meta name="description" content="' + esc((s.sub || (b.name ? b.name + ' 사주·타로 상담' : '사주·타로 상담')).replace(/\n/g, ' ')) + '">',
       '<meta name="theme-color" content="#fdfaf4">',
       /* 고른 글자체를 받아 오는 주소 — 인터넷이 없으면 아래 대체 글자체로 보인다 */
       '<link rel="preconnect" href="https://fonts.googleapis.com">',
@@ -527,7 +527,7 @@
     out.push(
       '<header class="hero" style="' + plan.style + 'color:' + plan.ink + '">',
       '<div class="hero-in">',
-      '<p class="eyebrow">' + esc(b.name) + '</p>',
+      b.name ? '<p class="eyebrow">' + esc(b.name) + '</p>' : '',
       '<h1>' + esc(s.headline) + '</h1>',
       (s.sub ? '<p class="lede">' + esc(s.sub) + '</p>' : ''),
       '<a class="btn-cta" href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(c.cta) + '</a>',
@@ -538,10 +538,10 @@
       sections.join('\n'),
       '</main>',
       '<footer><div class="wrap">',
-      '<p><b>' + esc(b.name) + '</b> · ' + esc(b.counselor) + '</p>',
+      '<p>' + [esc(b.name), esc(b.counselor)].filter(Boolean).join(' · ') + '</p>',
       '<p>' + esc(c.name) + '로 신청받습니다.</p>',
       link ? '<p class="mini">' + esc(link.replace(/^https?:\/\//i, '')) + '</p>' : '',
-      '<p class="mini">' + esc(b.name) + ' — 사주 · 타로 상담</p>',
+      '<p class="mini">' + (b.name ? esc(b.name) + ' — ' : '') + '사주 · 타로 상담</p>',
       '</div></footer>',
       '</body>',
       '</html>',

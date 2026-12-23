@@ -95,7 +95,7 @@
   ];
 
   function brandName(brand) {
-    return (brand && brand.name) || '운명상담실';
+    return String((brand && brand.name) || '').trim();
   }
   function counselor(brand) {
     return (brand && brand.counselor) || '상담사';
@@ -123,7 +123,7 @@
     const ch = channelOf(channelId);
     const t = resolveTone(tone, ch.id);
     return [
-      `너는 '${brandName(brand)}'의 ${counselor(brand)}다. 사주·타로 상담을 하는 사람이 SNS에 올릴 홍보 글을 대신 써 준다.`,
+      `너는 ${brandName(brand) ? `'${brandName(brand)}'의 ` : ''}${counselor(brand)}다. 사주·타로 상담을 하는 사람이 SNS에 올릴 홍보 글을 대신 써 준다.`,
       '',
       '## 글의 목적',
       '읽는 사람이 멈춰 읽고, 저장하거나 댓글을 달고, 상담으로 이어지게 한다. 광고 티가 나지 않게, 정보와 다정함으로 이끈다.',
@@ -172,7 +172,7 @@
         : `존댓말(${toneName(t)})로 쓴다. "~요"·"~습니다"로 다정하게 쓰고, 반말은 섞지 않는다.`,
       '',
       '# 상담실',
-      `${brandName(brand)} · ${counselor(brand)}`,
+      [brandName(brand), counselor(brand)].filter(Boolean).join(' · '),
       '',
       '# 링크',
       (link || '').trim() ? `글 맨 끝에 이 링크를 한 번만 자연스럽게 넣는다: ${link.trim()}` : '(링크 없음 — 넣지 않는다)',
@@ -185,10 +185,11 @@
   /* ─────────────── 데모 문구 (API 키 없이 흐름 체험) ─────────────── */
   function cta(brand, link, tone) {
     const l = (link || '').trim();
+    const where = brandName(brand) ? brandName(brand) + '에서 ' : '';
     if (tone === 'banmal') {
-      return l ? `\n\n궁금한 건 편하게 물어봐.\n${l}` : `\n\n궁금하면 ${brandName(brand)}에서 편하게 물어봐.`;
+      return l ? `\n\n궁금한 건 편하게 물어봐.\n${l}` : `\n\n궁금하면 ${where}편하게 물어봐.`;
     }
-    return l ? `\n\n궁금한 건 편하게 물어보세요.\n${l}` : `\n\n궁금하면 ${brandName(brand)}에서 편하게 물어보세요.`;
+    return l ? `\n\n궁금한 건 편하게 물어보세요.\n${l}` : `\n\n궁금하면 ${where}편하게 물어보세요.`;
   }
 
   /* 말투별 데모 문구 — 진짜 스레드에 올린 글처럼 읽히게 쓴 문장만 넣는다 */
