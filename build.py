@@ -6,7 +6,7 @@
      (예전에는 styles.css 를 <link> 로만 걸어 두어서, 파일 뷰어로 열면
       디자인이 빠진 기본 HTML 로 보였습니다. 그래서 <style> 로 직접 넣습니다.)
   2) downloads/사주타로_웹앱_PWA.zip
-     sajutaro-pwa/ 폴더째 올릴 수 있는 배포 묶음.
+     sajutaro-pwa/ 폴더째 올릴 수 있는 배포 묶음 (vendor/ PDF 라이브러리 포함).
      검사용 파일이 든 tests/ 폴더는 넣지 않습니다.
 
 실행:  python3 build.py            (이 폴더에서)
@@ -24,6 +24,8 @@ PREVIEW = os.path.join(DOWNLOADS, '운명상담실_미리보기.html')
 ZIP = os.path.join(DOWNLOADS, '사주타로_웹앱_PWA.zip')
 
 SCRIPTS = ['saju.js', 'tarot.js', 'prompts.js', 'report-text.js', 'report.js', 'brand.js', 'promo.js', 'landing.js', 'app.js']
+# 📄 PDF 바로 저장 라이브러리(동봉) — 한 파일 미리보기에서도 PDF 저장이 되도록 함께 넣는다
+VENDOR_SCRIPTS = ['vendor/html2canvas.min.js', 'vendor/jspdf.umd.min.js']
 ZIP_SKIP_EXT = {'.pyc'}
 ZIP_SKIP_NAMES = {'codes.txt', 'codes.json', 'build.py', 'tests', '__pycache__'}
 
@@ -85,6 +87,16 @@ def build_preview():
     html = strip_line(html, r'<link rel="manifest"[^>]*>')
     html = strip_line(html, r'<link rel="icon"[^>]*>')
     html = strip_line(html, r'<link rel="apple-touch-icon"[^>]*>')
+
+    for src in VENDOR_SCRIPTS:
+        tag = '<script src="%s"></script>' % src
+        if tag not in html:
+            raise SystemExit('index.html 에서 %s script 태그를 찾지 못했습니다' % src)
+        with open(os.path.join(HERE, src), encoding='utf-8') as f:
+            body = f.read()
+        if '</script' in body:
+            raise SystemExit('%s 안에 </script> 가 있어 그대로 넣을 수 없습니다' % src)
+        html = html.replace(tag, '<script>\n' + body + '\n</script>')
 
     for src in SCRIPTS:
         tag = '<script src="%s"></script>' % src
@@ -148,9 +160,11 @@ def check():
         problems.append('미리보기에 styles.css 링크가 남음')
     if '--bg:' not in html:
         problems.append('미리보기에 색 변수(--bg)가 없음')
-    for src in SCRIPTS:
+    for src in SCRIPTS + VENDOR_SCRIPTS:
         if 'src="%s"' % src in html:
             problems.append('미리보기에 %s 가 바깥 파일로 남음' % src)
+    if 'html2canvas' not in html or 'jsPDF' not in html:
+        problems.append('미리보기에 PDF 저장 라이브러리가 안 들어감')
     if 'window.Saju' not in html or 'window.Tarot' not in html:
         problems.append('미리보기에 사주·타로 코드가 안 들어감')
     if 'window.Report' not in html or 'window.Brand' not in html:

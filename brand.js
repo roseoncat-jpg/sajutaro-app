@@ -11,7 +11,8 @@
   'use strict';
 
   const DEFAULT = {
-    name: '운명상담실',
+    // 상호명은 비워 두는 것이 기본 — 프로그램 이름이나 예시 이름을 대신 찍지 않는다 (v2.3.29)
+    name: '',
     counselor: '상담사',
     point: '#e8c07d',
     cover: '#1b1420',
@@ -64,7 +65,7 @@
     if (!/^#[0-9a-fA-F]{6}$/.test(out.cover || '')) out.cover = DEFAULT.cover;
     if (!/^#[0-9a-fA-F]{6}$/.test(out.paper || '')) out.paper = DEFAULT.paper;
     if (!/^#[0-9a-fA-F]{6}$/.test(out.ink || '')) out.ink = DEFAULT.ink;
-    out.name = String(out.name || '').trim().slice(0, 24) || DEFAULT.name;
+    out.name = String(out.name || '').trim().slice(0, 24);
     out.counselor = String(out.counselor || '').trim().slice(0, 20) || DEFAULT.counselor;
     // 예전 버전: coverImg 한 장 → 갤러리 첫 표지로 옮긴다
     out.covers = Array.isArray(out.covers) ? out.covers.filter((c) => c && /^data:image\//.test(c.data || '')) : [];

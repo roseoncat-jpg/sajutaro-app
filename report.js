@@ -64,10 +64,24 @@
   }
 
   const DEFAULT_BRAND = {
-    name: '운명상담실', counselor: '상담사', point: '#e8c07d',
+    // 상호명은 비워 두는 것이 기본 — 프로그램 이름이나 예시 이름을 대신 찍지 않는다 (v2.3.29)
+    name: '', counselor: '상담사', point: '#e8c07d',
     cover: '#1b1420', paper: '#fbf7ef', ink: '#2a2430', font: 'myeongjo',
     coverId: 'hanji', coverText: '', covers: [], coverImg: '',
   };
+
+  /** 머리말·꼬리말·표지에 찍는 "상호 · 상담사" — 비워 둔 것은 빼고 잇는다 */
+  function brandLine(brand) {
+    const b = brand || {};
+    return [String(b.name || '').trim(), String(b.counselor || '').trim()].filter(Boolean).join(' · ');
+  }
+  /** "○○의 상담사" — 상호를 비워 두면 "상담사"만 */
+  function withShop(brand) {
+    const b = brand || {};
+    const name = String(b.name || '').trim();
+    const who = String(b.counselor || '').trim() || '상담사';
+    return name ? `${name}의 ${who}` : who;
+  }
 
   const FONT_STACK = {
     myeongjo: "'Gowun Batang','Nanum Myeongjo','Noto Serif KR','Batang','바탕',serif",
@@ -356,7 +370,7 @@
           <div class="rpt-cover-bottom">
             <p class="rpt-cover-line">${esc(pillarsLine(a))}</p>
             <p class="rpt-cover-line small">${esc(birthLine(a))}</p>
-            <p class="rpt-cover-counselor">${esc(txt.counselor === txt.brand ? txt.brand : `${txt.brand} · ${txt.counselor}`)}</p>
+            ${[txt.brand, txt.counselor].filter(Boolean).length ? `<p class="rpt-cover-counselor">${esc([txt.brand, txt.counselor].filter(Boolean).join(' · '))}</p>` : ''}
             <p class="rpt-cover-date">${meta.dateText}</p>
           </div>
         </div>
@@ -371,7 +385,7 @@
         <h2 class="rpt-h2">목차</h2>
         <p class="rpt-lead">이 분석지는 ${meta.count}쪽입니다. 궁금한 곳부터 펼쳐 보셔도 좋아요. 다만 <b>제1장 원국과 오행</b>은 모든 이야기의 뿌리이니 한 번은 천천히 읽어 보시길 권합니다.</p>
         <ol class="rpt-toc">${rows}</ol>
-        ${box('이 분석지에 대하여', `<p>${esc(meta.brand.name)}의 ${esc(meta.brand.counselor || '상담사')}가 ${esc(callName(meta.a))}의 만세력을 계산해 쓴 분석지입니다. 만세력 계산은 한국 표준시(KST)와 절입 시각을 기준으로 했어요.</p><p>신강약·격국·용신은 계산으로 얻은 참고값입니다. 결론을 밀어붙이는 근거로 쓰지 않고, 생활을 고르는 데 쓰는 지도로 읽어 주세요.</p>`, 'gold')}
+        ${box('이 분석지에 대하여', `<p>${meta.brand.name ? esc(meta.brand.name) + '의 ' : ''}${esc(meta.brand.counselor || '상담사')}가 ${esc(callName(meta.a))}의 만세력을 계산해 쓴 분석지입니다. 만세력 계산은 한국 표준시(KST)와 절입 시각을 기준으로 했어요.</p><p>신강약·격국·용신은 계산으로 얻은 참고값입니다. 결론을 밀어붙이는 근거로 쓰지 않고, 생활을 고르는 데 쓰는 지도로 읽어 주세요.</p>`, 'gold')}
       ` };
   }
 
@@ -379,7 +393,7 @@
     return `<div class="rpt-head"><span>${esc(meta.brand.name)}</span><span>${esc(chapter || '')}</span></div>`;
   }
   function pageFoot(meta) {
-    return `<div class="rpt-foot"><span>${esc(meta.brand.counselor || '상담사')} · ${esc(meta.brand.name)}</span><span class="rpt-pg"></span></div>`;
+    return `<div class="rpt-foot"><span>${esc(brandLine(meta.brand))}</span><span class="rpt-pg"></span></div>`;
   }
 
   /* ────────────────────────── 본문 쪽 만들기 ────────────────────────── */
@@ -1589,10 +1603,10 @@
       ${p(`사주는 사람을 가두는 틀이 아닙니다. 타고난 기질을 알고, 지금의 흐름을 알고, 오늘의 선택을 조금 더 잘하기 위한 지도입니다. 같은 사주도 어떻게 쓰느냐에 따라 다른 삶이 됩니다.`)}
       ${p(`이 분석지에서 마음에 남는 문장 하나를 골라 적어 두세요. 그리고 한 달 뒤에 다시 펼쳐 보세요. 그때 그 문장이 여전히 맞으면, 그것이 이 사주의 핵심입니다.`)}
       ${p(`부족한 기운은 생활로 채우고, 많은 기운은 나누어 쓰세요. 그것만으로도 이 사주는 훨씬 편안해집니다.`)}
-      ${q(`— ${esc(meta.brand.counselor || '상담사')}, ${esc(meta.brand.name)}`)}
+      ${q(`— ${esc(brandLine(meta.brand))}`)}
       ${p(`마음에 남는 문장이 있다면 표지를 넘겨 그 쪽에 표시해 두세요. 일 년 뒤에 펼치면 그 문장이 맞았는지 스스로 알게 됩니다. 그 확인이 다음 해의 지도가 됩니다.`)}
       ${p(`${esc(callName(a))}의 여덟 글자는 변하지 않지만, 그 글자를 쓰는 사람은 매일 달라집니다. 이 분석지가 그 변화를 돕는 작은 등불이 되면 좋겠습니다.`)}
-      ${box('다시 만나고 싶다면', `<p>이 분석지는 ${esc(meta.brand.name)}에서 ${esc(callName(a))}을 위해 만들었습니다. 궁금한 것이 있으면 언제든 다시 물어보세요.</p>`, 'gold')}
+      ${box('다시 만나고 싶다면', `<p>이 분석지는 ${meta.brand.name ? esc(meta.brand.name) + '에서 ' : ''}${esc(callName(a))}을 위해 만들었습니다. 궁금한 것이 있으면 언제든 다시 물어보세요.</p>`, 'gold')}
     `));
 
     out.push(page(meta, ch, '부록 · 만세력 계산 기준', `
@@ -1627,14 +1641,14 @@
 
     out.push(page(meta, ch, '이 분석지에 대하여', `
       <h2 class="rpt-h2">이 분석지에 대하여</h2>
-      ${p(`${esc(meta.brand.name)} · ${esc(meta.brand.counselor || '상담사')}`)}
+      ${brandLine(meta.brand) ? p(esc(brandLine(meta.brand))) : ''}
       ${p(`내담자: ${esc(nameOf(a))} · ${esc(birthLine(a))}`)}
       ${p(`주제: ${esc((T_.TOPIC[meta.topic] || T_.TOPIC.comprehensive).name)} · ${meta.count || '__COUNT__'}쪽 · ${meta.dateText} 제작`)}
       ${p('이 분석지의 문장과 도표는 만세력 계산값을 바탕으로 새로 쓴 것입니다. 다른 곳의 자료나 상담 기록을 옮겨 쓰지 않았습니다.')}
       ${p('분석지의 색·글꼴·표지·상호는 구매하신 분이 자유롭게 바꿀 수 있습니다. 내담자에게 드릴 때는 상담실 이름과 상담사 이름을 먼저 바꿔 주세요.')}
       ${h3('이 분석지를 쓰는 방법')}
       ${p(`내담자에게 드릴 때는 상담실 이름과 상담사 이름을 먼저 바꾸고, 표지도 내담자에게 맞는 것을 고르세요. 같은 사주라도 표지와 이름이 다르면 전혀 다른 책이 됩니다.`)}
-      ${p(`인쇄는 브라우저의 'PDF로 저장'을 고르면 A4 그대로 저장됩니다. 종이로 낼 때는 양면 인쇄와 컬러 인쇄를 권합니다. 표지 색이 이 분석지의 인상을 정합니다.`)}
+      ${p(`분석지 맨 아래 [PDF 파일 저장]을 누르면 인쇄 창 없이 A4 그대로 .pdf 파일로 내려받습니다. 종이로 낼 때는 양면 인쇄와 컬러 인쇄를 권합니다. 표지 색이 이 분석지의 인상을 정합니다.`)}
       ${p(`분석지의 문장은 만세력 계산값을 바탕으로 매번 새로 만들어집니다. 그래서 같은 사람이라도 주제를 바꾸면 다른 책이 나옵니다.`)}
       ${box('저작권', '<p>이 분석지와 그 서식은 구매하신 분의 것입니다. 자유롭게 고쳐 쓰세요.</p>')}
     `));
@@ -1725,7 +1739,7 @@
     const ch = '먼저 드리는 말씀';
     return page(meta, ch, '먼저 드리는 말씀', `
       <h2 class="rpt-h2">먼저 드리는 말씀</h2>
-      ${p(`${esc(callName(a))}, 만나서 반갑습니다. ${esc(meta.brand.name)}의 ${esc(meta.brand.counselor || '상담사')}입니다.`)}
+      ${p(`${esc(callName(a))}, 만나서 반갑습니다. ${esc(withShop(meta.brand))}입니다.`)}
       ${p(`이 분석지는 ${esc(nameOf(a))}의 여덟 글자를 하나하나 풀어, 성격과 재물·일·사랑·건강·사람까지 ${meta.count || '__COUNT__'}쪽에 담았습니다.`)}
       ${meta.annual ? p(`${esc(callName(a))}의 <b>${meta.year}년 ${esc(meta.yearGanzhi)} 신년운세</b>를 중심으로 쓴 분석지입니다. 제4장에서 ${meta.year}년에 서 있는 대운을, 제5장에서 ${meta.year}년 세운과 1월부터 12월까지의 월운을 다룹니다.`) : ''}
       ${p('사주를 본다고 해서 삶이 정해지는 것은 아닙니다. 같은 사주도 어떤 마음으로 어떤 선택을 하느냐에 따라 전혀 다른 길이 됩니다. 이 분석지는 그 선택 앞에서 조금 더 편안해지도록 돕는 지도입니다.')}
@@ -1831,7 +1845,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
-<title>${esc(report.title || `${nameOf(report.meta.a)} 사주 분석지`)} · ${esc(b.name)}</title>
+<title>${esc(report.title || `${nameOf(report.meta.a)} 사주 분석지`)}${b.name ? ' · ' + esc(b.name) : ''}</title>
 <style>
 ${css}
 </style>

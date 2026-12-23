@@ -285,6 +285,36 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--gold); outline-o
 .copy-all-btn { min-height: 44px; padding: .6em 1.25em; font-size: .98em; }
 .copy-all-hint { font-size: .76em; color: var(--text-soft); }
 
+/* 결과 맨 아래 📄 PDF 파일 저장 버튼 (v2.3.29) — 읽기를 마치고 바로 누르는 자리 */
+.pdf-bottom-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  margin: 22px 0 6px; padding: 16px 16px 15px;
+  border: 1px solid rgba(232, 192, 125, .42); border-radius: 16px;
+  background: linear-gradient(180deg, rgba(232, 192, 125, .12), rgba(232, 192, 125, .04));
+}
+.pdf-bottom-btn {
+  min-height: 52px; padding: .72em 1.6em; font-size: 1.06em; font-weight: 800;
+  letter-spacing: -.01em;
+}
+.pdf-bottom-hint { font-size: .82em; color: var(--text-dim); line-height: 1.5; }
+.rpt-bottom-bar { justify-content: center; margin: 26px 0 8px; text-align: center; }
+
+/* 📄 PDF 저장 진행률 (노안도 읽기 크게) */
+.pdf-progress {
+  position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center;
+  background: rgba(10, 7, 14, .78); backdrop-filter: blur(3px); padding: 20px;
+}
+.pdf-progress[hidden] { display: none !important; }
+.pdf-progress-box {
+  width: min(92vw, 440px); background: #241b2d; border: 1px solid var(--gold-dark);
+  border-radius: 18px; padding: 24px 24px 20px; text-align: center; box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+}
+.pdf-progress-title { font-size: 1.06em; font-weight: 800; color: var(--gold); margin-bottom: 10px; }
+.pdf-progress-text { font-size: 1.18em; font-weight: 800; color: #fff; margin-bottom: 14px; font-variant-numeric: tabular-nums; }
+.pdf-progress-bar { height: 12px; border-radius: 999px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.pdf-progress-bar > span { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #c89a54, var(--gold)); transition: width .15s ease; }
+.pdf-progress-hint { margin-top: 12px; font-size: .84em; color: var(--text-soft); line-height: 1.55; }
+
 /* 추가 질문 */
 .followup { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }
 .followup-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -973,7 +1003,7 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 /* 인쇄(상담문 종이로 뽑을 때) */
 @media print {
   body { background: #fff; color: #111; }
-  .topbar, .tabbar, .form-panel, .followup, .result-tools, .key-banner, .toast, .overlay, .rpt-edit-bar { display: none !important; }
+  .topbar, .tabbar, .form-panel, .followup, .result-tools, .key-banner, .toast, .overlay, .rpt-edit-bar, .pdf-bottom-bar, .pdf-progress { display: none !important; }
   .rpt-pages [contenteditable] { outline: none !important; background: none !important; }
   .panel { border: 0; box-shadow: none; background: #fff; }
   .answer { color: #111; }
@@ -1045,45 +1075,81 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 .timer-actions { display: flex; gap: 6px; }
 .timer-actions .btn { flex: 1; }
 
-/* ───────────── 인쇄: 타로 / 통합 결과 PDF 저장 ───────────── */
+/* ───────────── 인쇄·PDF 저장: 타로 / 통합 / 사주 상담 요약 종이 ─────────────
+   같은 꾸밈을 두 곳에서 쓴다:
+     · body.tarot-printing (@media print)  — 브라우저 인쇄(Ctrl+P)
+     · body.pdf-capturing  — 화면에서 html2canvas 로 잡아 .pdf 파일로 바로 저장 */
 .tarot-print-sheet { display: none; }
 @page tarotpage { size: A4; margin: 16mm 15mm; }
+#tarotPrintSheet {
+  font-family: 'Gowun Batang', 'Nanum Myeongjo', 'Noto Serif KR', serif;
+  color: #1d1722; line-height: 1.72; font-size: 10.5pt;
+}
+#tarotPrintSheet .tps-head {
+  border-bottom: 2px solid #b8914a; padding-bottom: 10px; margin-bottom: 16px;
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
+}
+#tarotPrintSheet .tps-brand { font-size: 10pt; color: #7a5c28; font-weight: 700; letter-spacing: .04em; }
+#tarotPrintSheet .tps-title { font-size: 17pt; font-weight: 700; color: #1d1722; margin: 2px 0 0; }
+#tarotPrintSheet .tps-meta { font-size: 9pt; color: #665d6e; text-align: right; }
+#tarotPrintSheet .tps-story {
+  background: #fbf8f1; border-left: 3px solid #c9a35d; padding: 9px 12px;
+  margin-bottom: 16px; border-radius: 4px; font-size: 9.8pt; color: #342c3c;
+}
+#tarotPrintSheet .tps-cards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px; margin-bottom: 18px; page-break-inside: avoid; break-inside: avoid;
+}
+#tarotPrintSheet .tps-card {
+  border: 1px solid #d9cbb0; border-radius: 8px; padding: 8px; text-align: center;
+  background: #fffdf8; page-break-inside: avoid; break-inside: avoid;
+}
+#tarotPrintSheet .tps-card img {
+  width: 72px; height: auto; border-radius: 4px; display: block; margin: 0 auto 6px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.15);
+}
+#tarotPrintSheet .tps-card.rev img { transform: rotate(180deg); }
+#tarotPrintSheet .tps-card-pos { font-size: 8.5pt; color: #8a6a2a; font-weight: 700; }
+#tarotPrintSheet .tps-card-name { font-size: 9.2pt; font-weight: 700; color: #1d1722; margin-top: 2px; }
+#tarotPrintSheet .tps-body h2, #tarotPrintSheet .tps-body h3 { color: #5b3f16; margin: 14px 0 6px; font-size: 12pt; }
+#tarotPrintSheet .tps-body p { margin: 0 0 8px; }
+#tarotPrintSheet .tps-body ul, #tarotPrintSheet .tps-body ol { margin: 0 0 8px; padding-left: 20px; }
+#tarotPrintSheet .tps-body li { margin: 0 0 4px; }
+#tarotPrintSheet .tps-body .card-basic, #tarotPrintSheet .tps-body .card-basic * { color: inherit; -webkit-user-select: auto; user-select: auto; }
+#tarotPrintSheet .tps-body .card-basic {
+  border: 1px solid #e2d6be; border-radius: 8px; padding: 9px 12px; margin: 0 0 12px; background: #fffdf8;
+}
+#tarotPrintSheet .tps-body .card-basic h3 { font-size: 11pt; color: #5b3f16; margin: 0 0 4px; }
+#tarotPrintSheet .tps-body .card-basic p { font-size: 9.8pt; color: #342c3c; margin: 0 0 5px; }
+#tarotPrintSheet .tps-body .card-basic p.hint { color: #665d6e; font-size: 9.2pt; }
+#tarotPrintSheet .tps-follow { margin-top: 18px; padding-top: 12px; border-top: 1px dashed #d3c7b2; }
+#tarotPrintSheet .tps-follow-q { font-weight: 700; color: #5b3f16; margin: 10px 0 4px; }
+#tarotPrintSheet .tps-chart {
+  margin: 0 0 14px; padding: 10px 12px; border: 1px solid #e2d6be; border-radius: 6px;
+  background: #fffdf8; white-space: pre-wrap; word-break: keep-all;
+  font-family: 'Gowun Batang', 'Nanum Myeongjo', 'Noto Serif KR', serif; font-size: 9.8pt; line-height: 1.75;
+}
+#tarotPrintSheet h2 { font-size: 12pt; color: #5b3f16; margin: 16px 0 6px; }
+#tarotPrintSheet .tps-foot {
+  margin-top: 22px; padding-top: 10px; border-top: 1px solid #e2d6be;
+  font-size: 8.6pt; color: #665d6e;
+}
 @media print {
   body.tarot-printing { background: #fff !important; color: #1d1722 !important; }
   body.tarot-printing > *:not(#tarotPrintSheet) { display: none !important; }
-  body.tarot-printing #tarotPrintSheet {
-    display: block !important; page: tarotpage;
-    font-family: 'Gowun Batang', 'Nanum Myeongjo', 'Noto Serif KR', serif;
-    color: #1d1722; line-height: 1.72; font-size: 10.5pt;
-  }
-  .tps-head {
-    border-bottom: 2px solid #b8914a; padding-bottom: 10px; margin-bottom: 16px;
-    display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
-  }
-  .tps-brand { font-size: 10pt; color: #7a5c28; font-weight: 700; letter-spacing: .04em; }
-  .tps-title { font-size: 17pt; font-weight: 700; color: #1d1722; margin: 2px 0 0; }
-  .tps-meta { font-size: 9pt; color: #665d6e; text-align: right; }
-  .tps-story {
-    background: #fbf8f1; border-left: 3px solid #c9a35d; padding: 9px 12px;
-    margin-bottom: 16px; border-radius: 4px; font-size: 9.8pt; color: #342c3c;
-  }
-  .tps-cards {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-    gap: 10px; margin-bottom: 18px; page-break-inside: avoid; break-inside: avoid;
-  }
-  .tps-card {
-    border: 1px solid #d9cbb0; border-radius: 8px; padding: 8px; text-align: center;
-    background: #fffdf8; page-break-inside: avoid; break-inside: avoid;
-  }
-  .tps-card img {
-    width: 72px; height: auto; border-radius: 4px; display: block; margin: 0 auto 6px;
-    box-shadow: 0 2px 6px rgba(0,0,0,.15);
-  }
-  .tps-card.rev img { transform: rotate(180deg); }
-  .tps-card-pos { font-size: 8.5pt; color: #8a6a2a; font-weight: 700; }
-  .tps-card-name { font-size: 9.2pt; font-weight: 700; color: #1d1722; margin-top: 2px; }
-  .tps-body h2, .tps-body h3 { color: #5b3f16; margin: 14px 0 6px; font-size: 12pt; }
-  .tps-body p { margin: 0 0 8px; }
-  .tps-follow { margin-top: 18px; padding-top: 12px; border-top: 1px dashed #d3c7b2; }
-  .tps-follow-q { font-weight: 700; color: #5b3f16; margin: 10px 0 4px; }
+  body.tarot-printing #tarotPrintSheet { display: block !important; page: tarotpage; }
 }
+/* 화면에서 .pdf 로 바로 내려받을 때: 인쇄용 종이를 화면 왼쪽 위에 펼쳐 html2canvas 로 잡는다.
+   진행률 창(.pdf-progress)이 그 위를 덮어서 화면에는 진행률만 보인다. */
+body.pdf-capturing { overflow: hidden; }
+body.pdf-capturing #tarotPrintSheet {
+  display: block !important; position: fixed; left: 0; top: 0;
+  width: 180mm; min-height: 297mm; margin: 0; padding: 0; background: #fff; z-index: 1;
+}
+/* 분석지(.rpt-page)를 html2canvas 로 잡는 동안 — 화면에서만 쓰던 축소·점선·그림자를 걷어낸다 */
+body.rpt-pdf-capturing .rpt-pages { zoom: 1 !important; }
+body.rpt-pdf-capturing .rpt-page { box-shadow: none !important; }
+body.rpt-pdf-capturing .rpt-pages [contenteditable] {
+  outline: none !important; background: none !important; box-shadow: none !important;
+}
+body.rpt-pdf-capturing .rpt-pages .rpt-page.rpt-over::after { content: none !important; display: none !important; }

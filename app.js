@@ -70,7 +70,7 @@
 
   const state = {
     mode: 'saju',
-    settings: Object.assign({ shop: '운명상담실', provider: 'openai', model: {}, font: 1, answerMode: 'chat' }, store.get(K.settings, {})),
+    settings: Object.assign({ shop: '', provider: 'openai', model: {}, font: 1, answerMode: 'chat' }, store.get(K.settings, {})),
     keys: Object.assign({ openai: '', anthropic: '', gemini: '' }, store.get(K.keys, {})),
     unlocked: store.get(K.unlocked, null),
     saju: null,
@@ -87,7 +87,7 @@
   if (!state.settings.model || typeof state.settings.model !== 'object') state.settings.model = {};
   // 브랜드(상호·상담사·색·폰트·표지) — 예전 '상호'만 있던 설정도 그대로 살린다
   state.settings.brand = window.Brand
-    ? window.Brand.normalize(Object.assign({ name: state.settings.shop || '운명상담실' }, state.settings.brand || {}))
+    ? window.Brand.normalize(Object.assign({ name: state.settings.shop || '' }, state.settings.brand || {}))
     : (state.settings.brand || {});
   if (state.settings.answerMode !== 'phone' && state.settings.answerMode !== 'chat') state.settings.answerMode = 'chat';
 
@@ -148,10 +148,13 @@
       state.settings.shop = brand.name;
       window.Brand.apply(brand);
     }
-    $('#shopName').textContent = (brand ? brand.name : state.settings.shop) || '운명상담실';
+    // 상호를 비워 두면 위쪽 이름은 감추고, 프로그램/예시 이름을 대신 찍지 않는다 (v2.3.29)
+    const shopName = (brand ? brand.name : state.settings.shop) || '';
+    $('#shopName').textContent = shopName;
+    $('#shopName').hidden = !shopName;
     document.documentElement.style.setProperty('--font-scale', String(state.settings.font || 1));
     $('#keyBanner').hidden = hasKey();
-    document.title = ((brand ? brand.name : state.settings.shop) || '사주·타로 상담실') + ' · 사주·타로 분석지';
+    document.title = shopName ? `${shopName} · 사주·타로 분석지` : '사주·타로 분석지';
     syncAskModeUI();
   }
 
@@ -1816,7 +1819,7 @@
   }
 
   function saveSettingsFromDialog() {
-    state.settings.shop = $('#setShop').value.trim() || '운명상담실';
+    state.settings.shop = $('#setShop').value.trim();
     state.settings.brand = window.Brand.normalize(Object.assign({}, state.settings.brand, { name: state.settings.shop }));
     state.settings.font = Number($('#setFont').value) || 1;
     const p = $('#setProvider').value;
@@ -2013,7 +2016,7 @@
     const get = (id) => ($(id) ? $(id).value.trim() : '');
     const color = (id, fallback) => (/^#[0-9a-fA-F]{6}$/.test(get(id)) ? get(id).toLowerCase() : fallback);
     return window.Brand.normalize(Object.assign({}, b, {
-      name: get('#brandName') || b.name,
+      name: get('#brandName'),
       counselor: get('#brandCounselor') || b.counselor,
       point: color('#brandPoint', b.point),
       cover: color('#brandCover', b.cover),
@@ -2193,18 +2196,53 @@
     if (over.length) console.warn('분석지 쪽 넘침', over);
   }
 
-  function printReport() {
+  /* 분석지(60~80쪽) → 인쇄 창 없이 진짜 .pdf 파일로 바로 내려받는다 (v2.3.29)
+     쪽(.rpt-page)마다 html2canvas 로 잡아 A4 한 장씩 jsPDF 에 담는다. 진행률은 화면 가운데에 크게. */
+  async function saveReportPDF() {
     if (!reportState.rep) { toast('먼저 분석지를 만들어 주세요.'); return; }
-    syncReportEdits();                 // 고친 본문을 먼저 모델에 올린다 (수정 모드 점선은 인쇄 CSS가 지운다)
-    window.Report.fit($('#reportPages'));
-    markReportOverflow();
-    document.body.classList.add('rpt-printing');
-    const clear = () => document.body.classList.remove('rpt-printing');
-    window.addEventListener('afterprint', clear, { once: true });
-    setTimeout(() => {
-      window.print();
-      setTimeout(clear, 1200);
-    }, 80);
+    if (pdfBusy) return;
+    const btn = $('#reportPrint');
+    const oldLabel = btn ? btn.textContent : '';
+    pdfBusy = true;
+    try {
+      syncReportEdits();               // 고친 본문을 먼저 모델에 올린다
+      window.Report.fit($('#reportPages'));
+      markReportOverflow();
+      const pages = $$('#reportPages .rpt-page');
+      if (!pages.length) throw new Error('저장할 쪽이 없어요.');
+      const who = (reportState.data.analyses[0] && reportState.data.analyses[0].name) || '내담자';
+      const year = reportState.data.year || kstYear();
+      const filename = `분석지_${pdfSafeName(who)}_${year}.pdf`;
+      if (btn) { btn.disabled = true; btn.textContent = '📄 PDF 저장 중…'; }
+      document.body.classList.add('rpt-pdf-capturing');
+      pdfProgress(true, `📄 PDF 저장 중… 1/${pages.length}쪽`, 0);
+      await ensurePdfLibs();
+      await waitFontsReady();
+      await pdfSleep(80);
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      for (let i = 0; i < pages.length; i++) {
+        pdfProgress(true, `📄 PDF 저장 중… ${i + 1}/${pages.length}쪽`, i / pages.length);
+        await pdfSleep(0);
+        const canvas = await pdfCapture(pages[i], 1.5);
+        const img = canvas.toDataURL('image/jpeg', 0.9);
+        if (i > 0) pdf.addPage([210, 297], 'portrait');
+        pdf.addImage(img, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+        canvas.width = 0; canvas.height = 0;   // 메모리 바로 비우기
+      }
+      pdfProgress(true, `📄 PDF 저장 중… ${pages.length}/${pages.length}쪽 · 파일을 만드는 중`, 1);
+      await pdfSleep(30);
+      pdf.save(filename);
+      toast(`📄 ${filename} 을(를) 저장했어요 (${pages.length}쪽). 다운로드 폴더를 확인해 주세요.`);
+    } catch (e) {
+      console.error(e);
+      toast('PDF를 만들지 못했어요: ' + (e.message || e));
+    } finally {
+      document.body.classList.remove('rpt-pdf-capturing');
+      pdfProgress(false);
+      if (btn) { btn.disabled = false; btn.textContent = oldLabel || '📄 PDF 파일 저장'; }
+      pdfBusy = false;
+    }
   }
 
   function saveReportHTML() {
@@ -3246,6 +3284,7 @@
     $('#sajuBack').addEventListener('click', () => hideResult('saju'));
     $('#sajuCopy').addEventListener('click', () => copyAnswer('saju'));
     $('#sajuCopyAll').addEventListener('click', () => copyAnswer('saju'));
+    $('#sajuPdf').addEventListener('click', printSajuResult);
     $('#sajuSave').addEventListener('click', async () => { await saveRecord('saju'); if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
     $('#sajuFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -3597,7 +3636,7 @@
       $('#reportEditUndo').addEventListener('click', revertReportEdits);
       $('#reportPages').addEventListener('input', onReportEditInput);
       $('#reportPages').addEventListener('paste', onReportEditPaste);
-      $('#reportPrint').addEventListener('click', printReport);
+      $('#reportPrint').addEventListener('click', saveReportPDF);
       $('#reportSaveHTML').addEventListener('click', saveReportHTML);
       $('#reportSaveRec').addEventListener('click', () => {
         const rec = saveReportRecord({ toast: true });
@@ -3986,46 +4025,256 @@
     });
   }
 
-  /* ────────────────────────── 타로/통합 결과 PDF 저장 ────────────────────────── */
-  function printTarotResult(mode) {
-    const st = mode === 'tarot' ? state.tarot : state.mixed;
-    if (!st || !st.answer) { toast('먼저 풀이를 완성해 주세요.'); return; }
-    const b = window.Brand.normalize(state.settings.brand);
-    const view = st.spreadView || st.spread;
-    const title = (view && view.name) || '타로 상담 리포트';
+  /* ────────────────────────── 📄 PDF 바로 저장 (html2canvas + jsPDF) ──────────────────────────
+     인쇄 창(window.print)을 열지 않고 진짜 .pdf 파일을 바로 내려받는다 (v2.3.29).
+       · 쪽 단위 지면(분석지 .rpt-page) → 쪽마다 A4 한 장 (saveReportPDF)
+       · 상담 요약 종이(#tarotPrintSheet) → 이어 그린 캔버스를 A4 높이마다 나눠 담는다(빈 줄에서 자른다)
+     라이브러리는 vendor/ 에 동봉되어 있어 인터넷이 없어도 동작한다. */
+  let pdfBusy = false;
+  let pdfLibsLoading = null;
+
+  const PDF_LIBS = { h2c: 'vendor/html2canvas.min.js', jspdf: 'vendor/jspdf.umd.min.js' };
+
+  function pdfSleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+  function pdfSafeName(s) {
+    return String(s == null ? '' : s).replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || '내담자';
+  }
+
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('PDF 라이브러리를 불러오지 못했어요.'));
+      document.head.appendChild(s);
+    });
+  }
+
+  /** html2canvas · jsPDF 를 처음 쓸 때 한 번 불러와 두고 계속 쓴다(동봉 파일에서). */
+  function ensurePdfLibs() {
+    if (window.html2canvas && window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
+    if (!pdfLibsLoading) {
+      pdfLibsLoading = (async () => {
+        if (!window.html2canvas) await loadScriptOnce(PDF_LIBS.h2c);
+        if (!(window.jspdf && window.jspdf.jsPDF)) await loadScriptOnce(PDF_LIBS.jspdf);
+        if (!window.html2canvas || !window.jspdf || !window.jspdf.jsPDF) throw new Error('PDF 라이브러리를 읽지 못했어요.');
+      })().catch((e) => { pdfLibsLoading = null; throw e; });
+    }
+    return pdfLibsLoading;
+  }
+
+  function waitFontsReady() {
+    return new Promise((resolve) => {
+      try {
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => resolve()).catch(() => resolve());
+        else resolve();
+      } catch (e) { resolve(); }
+    });
+  }
+
+  /** 화면 가운데 진행률 창 — show=false 면 닫는다 */
+  function pdfProgress(show, text, ratio) {
+    const box = $('#pdfProgress');
+    if (!box) return;
+    box.hidden = !show;
+    const t = $('#pdfProgressText');
+    if (text && t) t.textContent = text;
+    const fill = $('#pdfProgressFill');
+    if (fill) fill.style.width = ratio == null ? '0%' : `${Math.max(0, Math.min(100, Math.round(ratio * 100)))}%`;
+  }
+
+  function pdfCapture(el, scale) {
+    return window.html2canvas(el, {
+      scale: scale || 1.5, useCORS: true, backgroundColor: '#ffffff', logging: false,
+      ignoreElements: (n) => !!(n && (n.id === 'pdfProgress' || n.id === 'toast')),
+    });
+  }
+
+  /** 화면에 지금 떠 있는 풀이(키 없이 나온 기본 풀이 포함)를 PDF 본문 HTML 로 — 안내 문구·버튼은 뺀다 */
+  function liveAnswerHTML(sel) {
+    const src = $(sel);
+    if (!src) return '';
+    const clone = src.cloneNode(true);
+    $$('.basic-note, .note, .err, .caret, .link, button', clone).forEach((n) => n.remove());
+    return clone.innerHTML.trim();
+  }
+
+  /** 상호 · 상담사를 " · "로 잇는다 — 비워 둔 것은 빼고 프로그램 이름을 대신 찍지 않는다 */
+  function sheetBrandLine(b) {
+    return [String(b.name || '').trim(), String(b.counselor || '').trim()].filter(Boolean).join(' · ');
+  }
+
+  /** 길게 이어진 종이(#tarotPrintSheet)를 통째로 그려 A4 높이마다 잘라 .pdf 로 저장한다. */
+  async function saveLongSheetPdf(sheet, filename) {
+    const margin = { top: 16, bottom: 16, left: 15, right: 15 };   // @page tarotpage 와 같다
+    const contentW = 210 - margin.left - margin.right;            // 180mm
+    const contentH = 297 - margin.top - margin.bottom;            // 265mm
+    const scale = 2;
+    // 쪽수 어림(진행률 표시용): 180mm 폭 종이를 265mm 높이마다 자른다
+    const est = Math.max(1, Math.ceil((sheet.scrollHeight || 1123) / (contentH * 96 / 25.4)));
+    pdfProgress(true, `📄 PDF 저장 중… 1/${est}쪽`, 0);
+    await ensurePdfLibs();
+    await waitFontsReady();
+    await pdfSleep(60);
+    const canvas = await pdfCapture(sheet, scale);
+    const pxPerMm = canvas.width / contentW;
+    const pagePx = Math.floor(contentH * pxPerMm);
+
+    // 이어 그린 캔버스에서 빈 줄(흰색에 가까운 가로 줄)을 찾아 자른다 — 글자 줄이 반으로 잘리지 않게
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const blankRow = (y) => {
+      let row;
+      try { row = ctx.getImageData(0, y, canvas.width, 1).data; } catch (e) { return false; }
+      for (let x = 0; x < row.length; x += 32) {
+        if (row[x] < 250 || row[x + 1] < 250 || row[x + 2] < 250) return false;
+      }
+      return true;
+    };
+    const cuts = [0];
+    let y = 0;
+    while (y < canvas.height) {
+      let end = Math.min(canvas.height, y + pagePx);
+      if (end < canvas.height) {
+        const floor = Math.max(y + Math.floor(pagePx * 0.55), end - Math.floor(pagePx * 0.12));
+        for (let probe = end; probe >= floor; probe--) { if (blankRow(probe)) { end = probe; break; } }
+      }
+      cuts.push(end);
+      y = end;
+    }
+    const total = Math.max(1, cuts.length - 1);
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    let added = 0;
+    for (let i = 0; i < total; i++) {
+      pdfProgress(true, `📄 PDF 저장 중… ${i + 1}/${total}쪽`, i / total);
+      await pdfSleep(0);
+      const top = cuts[i], bottom = cuts[i + 1];
+      const hPx = bottom - top;
+      if (hPx <= 0) continue;
+      const piece = document.createElement('canvas');
+      piece.width = canvas.width;
+      piece.height = hPx;
+      const pctx = piece.getContext('2d');
+      pctx.fillStyle = '#ffffff';
+      pctx.fillRect(0, 0, piece.width, piece.height);
+      pctx.drawImage(canvas, 0, top, canvas.width, hPx, 0, 0, canvas.width, hPx);
+      const img = piece.toDataURL('image/jpeg', 0.92);
+      if (added > 0) pdf.addPage([210, 297], 'portrait');
+      pdf.addImage(img, 'JPEG', margin.left, margin.top, contentW, hPx / pxPerMm, undefined, 'FAST');
+      added++;
+      piece.width = 0; piece.height = 0;
+    }
+    canvas.width = 0; canvas.height = 0;
+    pdfProgress(true, '📄 PDF 파일을 저장하고 있어요…', 1);
+    await pdfSleep(30);
+    pdf.save(filename);
+    return { pages: added || total, filename };
+  }
+
+  /** 상담 요약 종이를 채워 .pdf 로 저장 — 버튼 잠금·진행률·오류 안내를 한 곳에서 한다 */
+  async function saveSheetAsPdf(buildHtml, filename, btn) {
+    if (pdfBusy) return;
     const sheet = $('#tarotPrintSheet');
     if (!sheet) return;
-    const cardsHtml = (st.drawn || []).map((d, i) => {
-      const pos = (view && view.positions && view.positions[i]) ? view.positions[i].name : `${i + 1}번`;
-      return `<div class="tps-card${d.reversed ? ' rev' : ''}">
-        <img src="${esc(cardImage(d.card))}" alt="${esc(d.card.name)}" />
-        <div class="tps-card-pos">${esc(pos)}</div>
-        <div class="tps-card-name">${esc(d.card.name)}${d.reversed ? ' (역)' : ''}</div>
-      </div>`;
-    }).join('');
-    const storyHtml = (st.story || st.question)
-      ? `<div class="tps-story">${st.story ? `<div><b>사연:</b> ${esc(st.story)}</div>` : ''}${st.question ? `<div><b>질문:</b> ${esc(st.question)}</div>` : ''}</div>`
-      : '';
-    const followHtml = (st.followups || []).length
-      ? `<div class="tps-follow">${st.followups.map((f) => `<div class="tps-follow-q">Q. ${esc(f.q)}</div><div class="tps-body">${renderMD(f.a || '')}</div>`).join('')}</div>`
-      : '';
-    const today = new Date().toLocaleDateString('ko-KR');
-    sheet.innerHTML = `
-      <div class="tps-head">
-        <div>
-          <div class="tps-brand">${esc(b.name || '운명상담실')}${b.counselor ? ' · ' + esc(b.counselor) : ''}</div>
-          <h1 class="tps-title">${esc(title)}</h1>
+    pdfBusy = true;
+    const oldLabel = btn ? btn.textContent : '';
+    const oldAria = sheet.getAttribute('aria-hidden');
+    try {
+      sheet.innerHTML = buildHtml();
+      sheet.setAttribute('aria-hidden', 'false');
+      if (btn) { btn.disabled = true; btn.textContent = '📄 PDF 저장 중…'; }
+      document.body.classList.add('pdf-capturing');
+      await pdfSleep(40);
+      const r = await saveLongSheetPdf(sheet, filename);
+      toast(`📄 ${r.filename} 을(를) 저장했어요 (${r.pages}쪽). 다운로드 폴더를 확인해 주세요.`);
+    } catch (e) {
+      console.error(e);
+      toast('PDF를 만들지 못했어요: ' + (e.message || e));
+    } finally {
+      document.body.classList.remove('pdf-capturing');
+      pdfProgress(false);
+      sheet.setAttribute('aria-hidden', oldAria == null ? 'true' : oldAria);
+      if (btn) { btn.disabled = false; btn.textContent = oldLabel || '📄 PDF 파일 저장'; }
+      pdfBusy = false;
+    }
+  }
+
+  /** 타로 / 통합 결과 → 📄 PDF 파일 저장 */
+  function printTarotResult(mode) {
+    const st = mode === 'tarot' ? state.tarot : state.mixed;
+    if (!st) { toast('먼저 풀이를 완성해 주세요.'); return; }
+    const bodyHtml = (st.answer || '').trim() ? renderMD(st.answer) : liveAnswerHTML(mode === 'tarot' ? '#tarotAnswer' : '#mixedAnswer');
+    if (!bodyHtml) { toast('먼저 풀이를 완성해 주세요.'); return; }
+    const btn = $(mode === 'tarot' ? '#tarotPdf' : '#mixedPdf');
+    const filename = `${mode === 'tarot' ? '타로상담' : '사주타로상담'}_${todayStr()}.pdf`;
+    saveSheetAsPdf(() => {
+      const b = window.Brand.normalize(state.settings.brand);
+      const brandLine = sheetBrandLine(b);
+      const view = st.spreadView || st.spread;
+      const title = (view && view.name) || '타로 상담 리포트';
+      const cardsHtml = (st.drawn || []).map((d, i) => {
+        const pos = (view && view.positions && view.positions[i]) ? view.positions[i].name : `${i + 1}번`;
+        return `<div class="tps-card${d.reversed ? ' rev' : ''}">
+          <img src="${esc(cardImage(d.card))}" alt="${esc(d.card.name)}" />
+          <div class="tps-card-pos">${esc(pos)}</div>
+          <div class="tps-card-name">${esc(d.card.name)}${d.reversed ? ' (역)' : ''}</div>
+        </div>`;
+      }).join('');
+      const storyHtml = (st.story || st.question)
+        ? `<div class="tps-story">${st.story ? `<div><b>사연:</b> ${esc(st.story)}</div>` : ''}${st.question ? `<div><b>질문:</b> ${esc(st.question)}</div>` : ''}</div>`
+        : '';
+      const followHtml = (st.followups || []).length
+        ? `<div class="tps-follow"><h2>추가 질문과 답</h2>${st.followups.map((f) => `<div class="tps-follow-q">Q. ${esc(f.q)}</div><div class="tps-body">${renderMD(f.a || '')}</div>`).join('')}</div>`
+        : '';
+      const today = new Date().toLocaleDateString('ko-KR');
+      return `
+        <div class="tps-head">
+          <div>
+            ${brandLine ? `<div class="tps-brand">${esc(brandLine)}</div>` : ''}
+            <h1 class="tps-title">${esc(title)}</h1>
+          </div>
+          <div class="tps-meta">${esc(today)}</div>
         </div>
-        <div class="tps-meta">${esc(today)}</div>
-      </div>
-      ${storyHtml}
-      ${cardsHtml ? `<div class="tps-cards">${cardsHtml}</div>` : ''}
-      <div class="tps-body">${renderMD(st.answer)}</div>
-      ${followHtml}`;
-    document.body.classList.add('tarot-printing');
-    const cleanup = () => { document.body.classList.remove('tarot-printing'); window.removeEventListener('afterprint', cleanup); };
-    window.addEventListener('afterprint', cleanup);
-    setTimeout(() => { window.print(); setTimeout(cleanup, 1200); }, 180);
+        ${storyHtml}
+        ${cardsHtml ? `<div class="tps-cards">${cardsHtml}</div>` : ''}
+        <div class="tps-body">${bodyHtml}</div>
+        ${followHtml}
+        <div class="tps-foot">${brandLine ? esc(brandLine) + ' · ' : ''}이 풀이는 마음을 돌아보는 참고용이에요.</div>`;
+    }, filename, btn);
+  }
+
+  /** 사주 상담 결과 → 📄 PDF 파일 저장 (명식 요약 + 풀이 + 추가 질문) */
+  function printSajuResult() {
+    const st = state.saju;
+    const bodyHtml = st ? ((st.answer || '').trim() ? renderMD(st.answer) : liveAnswerHTML('#sajuAnswer')) : '';
+    if (!st || !bodyHtml) { toast('먼저 풀이를 받아 주세요.'); return; }
+    const btn = $('#sajuPdf');
+    const who = pdfSafeName((st.analyses && st.analyses[0] && st.analyses[0].name) || (st.people && st.people[0] && st.people[0].name) || '사주');
+    const filename = `사주상담_${who}_${todayStr()}.pdf`;
+    saveSheetAsPdf(() => {
+      const b = window.Brand.normalize(state.settings.brand);
+      const brandLine = sheetBrandLine(b);
+      const title = ($('#sajuTitle') && $('#sajuTitle').textContent.trim()) || '사주 풀이';
+      const chart = chartText(st.analyses || []);
+      const followHtml = (st.followups || []).length
+        ? `<div class="tps-follow"><h2>추가 질문과 답</h2>${st.followups.map((f, i) => `<div class="tps-follow-q">Q${i + 1}. ${esc(f.q)}</div><div class="tps-body">${renderMD(f.a || '')}</div>`).join('')}</div>`
+        : '';
+      const today = new Date().toLocaleDateString('ko-KR');
+      return `
+        <div class="tps-head">
+          <div>
+            ${brandLine ? `<div class="tps-brand">${esc(brandLine)}</div>` : ''}
+            <h1 class="tps-title">${esc(title)}</h1>
+          </div>
+          <div class="tps-meta">${esc(today)}</div>
+        </div>
+        ${st.concern ? `<div class="tps-story"><div><b>고민:</b> ${esc(st.concern)}</div></div>` : ''}
+        ${chart ? `<h2>사주 명식</h2><div class="tps-chart">${esc(chart)}</div>` : ''}
+        <div class="tps-body">${bodyHtml}</div>
+        ${followHtml}
+        <div class="tps-foot">${brandLine ? esc(brandLine) + ' · ' : ''}이 풀이는 마음을 돌아보는 참고용이에요.</div>`;
+    }, filename, btn);
   }
 
   /* ────────────────────────── 상담 타이머 ────────────────────────── */
