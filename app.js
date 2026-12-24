@@ -1902,7 +1902,7 @@
     }
   }
 
-  /* 표지 갤러리 — 기본 6종 + 내가 올린 표지. 분석지 화면과 브랜드 화면이 같은 목록을 본다 */
+  /* 표지 갤러리 — 기본 10종 + 내가 올린 표지. 분석지 화면과 브랜드 화면이 같은 목록을 본다 */
   function coverItems() {
     const b = window.Brand.normalize(state.settings.brand);
     const base = window.Brand.COVERS.map((c) => ({ id: c.id, name: c.name, bg: c.bg, img: c.img || '', builtin: true }));
@@ -4137,11 +4137,15 @@
       }
       return true;
     };
+    // v2.3.32: 맨 끝의 빈 여백은 쪽으로 세지 않는다 — 캔버스가 A4 높이(min-height)만큼 늘어나
+    //   끝에 빈 백지 쪽이 하나 더 붙던 문제. 마지막으로 글자가 있는 줄까지만 자른다.
+    let contentBottom = canvas.height;
+    while (contentBottom > 1 && blankRow(contentBottom - 1)) contentBottom--;
     const cuts = [0];
     let y = 0;
-    while (y < canvas.height) {
-      let end = Math.min(canvas.height, y + pagePx);
-      if (end < canvas.height) {
+    while (y < contentBottom) {
+      let end = Math.min(contentBottom, y + pagePx);
+      if (end < contentBottom) {
         const floor = Math.max(y + Math.floor(pagePx * 0.55), end - Math.floor(pagePx * 0.12));
         for (let probe = end; probe >= floor; probe--) { if (blankRow(probe)) { end = probe; break; } }
       }

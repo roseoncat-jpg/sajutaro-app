@@ -1156,7 +1156,9 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 body.pdf-capturing { overflow: hidden; }
 body.pdf-capturing #tarotPrintSheet {
   display: block !important; position: fixed; left: 0; top: 0;
-  width: 180mm; min-height: 297mm; margin: 0; padding: 0; background: #fff; z-index: 1;
+  /* v2.3.32: min-height: 297mm 를 두면 짧은 상담도 캔버스가 A4 한 장 높이로 늘어나
+     끝에 빈 백지 쪽이 하나 더 붙었다. 내용 높이만큼만 잡아 그린다. */
+  width: 180mm; margin: 0; padding: 0; background: #fff; z-index: 1;
 }
 /* 분석지(.rpt-page)를 html2canvas 로 잡는 동안 — 화면에서만 쓰던 축소·점선·그림자를 걷어낸다 */
 body.rpt-pdf-capturing .rpt-pages { zoom: 1 !important; }
