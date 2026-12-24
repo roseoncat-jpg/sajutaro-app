@@ -90,6 +90,10 @@
     ? window.Brand.normalize(Object.assign({ name: state.settings.shop || '' }, state.settings.brand || {}))
     : (state.settings.brand || {});
   if (state.settings.answerMode !== 'phone' && state.settings.answerMode !== 'chat') state.settings.answerMode = 'chat';
+  // 사주 계산 기준(자시 기준 · 태어난 지역/시간 보정) — 저장값이 없으면 기본값(야자시·보정 안 함) (v2.3.33)
+  state.settings.calc = window.Saju
+    ? window.Saju.normalizeCalcOptions(state.settings.calc || {})
+    : (state.settings.calc || { jasiMode: 'yaja', timeAdjust: 'none' });
 
   /* 2026-12-13 기준 세 회사 최신 모델 — 값은 API에 보내는 이름 그대로다.
      옆의 말은 API 요금 등급이다. 고를 때 차이가 바로 보이도록 드롭다운 라벨에도 붙인다. */
@@ -318,6 +322,63 @@
   }
   function hideOverlay() { $('#overlay').hidden = true; }
 
+  /* ────────────────────────── 사주 계산 기준 옵션 (v2.3.33) ──────────────────────────
+     자시 기준(야자시·조자시 / 정자시)과 태어난 지역·시간 보정(없음 / 대한민국 공통 -30분 / 도시별).
+     한 번 고르면 localStorage(설정)에 저장되고, 사주 보기·통합·분석지 입력칸이 같은 값을 쓴다. */
+  function calcSettings() {
+    return window.Saju.normalizeCalcOptions(state.settings.calc || {});
+  }
+  function calcOptionsHTML() {
+    const S = window.Saju;
+    const base = S.TIME_ADJUST.filter((x) => x.key === 'none' || x.key === 'kr30');
+    const cities = S.TIME_ADJUST.filter((x) => x.key !== 'none' && x.key !== 'kr30');
+    const opt = (x) => `<option value="${esc(x.key)}">${esc(x.label)}</option>`;
+    return `<div class="calc-opts" role="group" aria-label="사주 계산 기준">
+      <div class="calc-opt">
+        <label class="calc-opt-label" for="__ID__jasi">자시 기준</label>
+        <select class="calc-jasi" id="__ID__jasi" aria-label="자시 기준">
+          ${S.JASI_MODES.map((x) => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="calc-opt calc-opt-wide">
+        <label class="calc-opt-label" for="__ID__adj">태어난 지역 / 시간 보정</label>
+        <select class="calc-adj" id="__ID__adj" aria-label="태어난 지역 / 시간 보정">
+          ${base.map(opt).join('')}
+          <optgroup label="${esc(S.TIME_ADJUST_GROUP)}">
+            ${cities.map(opt).join('')}
+          </optgroup>
+        </select>
+      </div>
+      <p class="hint calc-opt-hint">23시대에 태어났다면 자시 기준을 골라 보세요(정자시는 23:30부터 다음 날 일주). 태어난 곳이 서울·부산 등이면 지역 보정을 고릅니다. 시진 선택·시간 모름은 보정하지 않아요.</p>
+      <p class="calc-status" aria-live="polite"></p>
+    </div>`;
+  }
+  function renderCalcOptions() {
+    $$('.calc-opts-slot').forEach((slot) => {
+      slot.innerHTML = calcOptionsHTML().replace(/__ID__/g, 'calc-' + (slot.dataset.calcSlot || 'x') + '-');
+    });
+    syncCalcOptionsUI();
+  }
+  /** 모든 입력칸의 선택 상자와 지금 기준 문구를 현재 설정에 맞춘다 */
+  function syncCalcOptionsUI() {
+    const c = calcSettings();
+    $$('.calc-jasi').forEach((s) => { s.value = c.jasiMode; });
+    $$('.calc-adj').forEach((s) => { s.value = c.timeAdjust; });
+    const text = window.Saju.calcBasisText({ jasiMode: c.jasiMode, timeAdjust: c.timeAdjust });
+    $$('.calc-status').forEach((p) => { p.textContent = text; });
+  }
+  function setCalcOption(patch) {
+    state.settings.calc = window.Saju.normalizeCalcOptions(Object.assign({}, calcSettings(), patch));
+    if (store.set(K.settings, state.settings)) toast('계산 기준을 바꿨어요. 다시 풀이하면 새 기준으로 계산해요.');
+    syncCalcOptionsUI();
+  }
+  /** 사람 입력칸이 12시진 선택 모드인가 */
+  function isSiJinMode(node) {
+    const btn = $('.p-time-mode[data-tmode="sijin"]', node);
+    const sel = $('.p-sijin', node);
+    return !!(btn && btn.getAttribute('aria-pressed') === 'true' && sel && sel.value);
+  }
+
   /* ────────────────────────── 사람 입력 폼 ────────────────────────── */
   const PERSON_LABELS = ['나', '상대', '가족 1', '가족 2'];
 
@@ -460,6 +521,7 @@
     }
     setFieldMsg(node, 'time', '');
 
+    const c = calcSettings();
     return {
       name,
       year: d.year, month: d.month, day: d.day,
@@ -468,6 +530,9 @@
       gender: $('.p-gender', node).value,
       calendar: d.calendar,
       leap: $('.p-leap', node).checked,
+      jasiMode: c.jasiMode,
+      timeAdjust: c.timeAdjust,
+      timeMode: isSiJinMode(node) ? 'sijin' : 'clock',
     };
   }
 
@@ -540,23 +605,27 @@
 
     const months = (a.months || []).slice(0, 4).map((m, i) => `
       <div class="flow-item ${(r.annual ? m.now : i === 0) ? 'now' : ''}"><span>${m.year}.${pad2(m.month)}</span><b>${m.ganzhi}</b><span>${esc(m.stemTenGod)}</span></div>`).join('');
+    const basis = window.Saju.calcBasisText ? window.Saju.calcBasisText(a) : '';
 
     return `
       <div class="chart-title">만세력 · ${esc(a.name || '이름 없음')} · ${birth} · 만 ${r.currentAge}세${r.annual ? ` · ${r.currentYear}년 ${annualGz} 신년운세 기준` : ''}</div>
       <div class="pillar-grid">${pillars}</div>
       <div class="chart-meta">${chips}</div>
       <div class="bars" data-el="목">${bars}</div>
-      <div class="flow-list">${months}</div>`;
+      <div class="flow-list">${months}</div>
+      ${basis ? `<div class="calc-basis">${esc(basis)}</div>` : ''}`;
   }
 
-  function pairHTML(pairs) {
+  function pairHTML(pairs, analyses) {
     if (!pairs.length) return '';
     const p = pairs[0];
     const items = p.items.map((x) => `<li>${esc(x.easy)}</li>`).join('');
+    const basis = (window.Saju.calcBasisText ? Array.from(new Set((analyses || []).map((a) => window.Saju.calcBasisText(a)))).filter(Boolean) : []).join(' · ');
     return `<div class="pair-box">
       <div><span class="pair-score">${p.score}점</span> · ${esc(p.grade.label)} <span class="opt">(규칙으로 본 참고 점수)</span></div>
       <div class="hint">${esc(p.nA)} · ${esc(p.nB)}</div>
       <ul>${items}</ul>
+      ${basis ? `<div class="calc-basis">${esc(basis)}</div>` : ''}
     </div>`;
   }
 
@@ -913,7 +982,7 @@
     $('#sajuTitle').textContent = isAnnual ? `${names} ${targetYear}년 신년운세` : `${names} 사주 풀이`;
     $('#sajuChartBox').innerHTML = people.map(chartHTML).join('<hr class="soft" />');
     $('#sajuPairBox').hidden = !pairs.length;
-    $('#sajuPairBox').innerHTML = pairHTML(pairs);
+    $('#sajuPairBox').innerHTML = pairHTML(pairs, people);
     $('#sajuAnswer').innerHTML = '<p class="note">풀이를 준비하고 있어요…</p>';
     $('#sajuFollowForm').hidden = true;
     $('#sajuFollowLog').innerHTML = '';
@@ -3670,6 +3739,14 @@
       syncAddButtons(box, wrap, kind);
     });
 
+    // 사주 계산 기준(자시 기준 · 태어난 지역/시간 보정) — 바꿀 때마다 설정에 저장하고 모든 칸을 맞춘다
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      if (!t.classList) return;
+      if (t.classList.contains('calc-jasi')) setCalcOption({ jasiMode: t.value });
+      else if (t.classList.contains('calc-adj')) setCalcOption({ timeAdjust: t.value });
+    });
+
     // 시간 모름 체크 시 시간 칸·시진 고르기 모두 잠근다
     document.addEventListener('change', (e) => {
       if (!e.target.classList || !e.target.classList.contains('p-nohour')) return;
@@ -3849,6 +3926,7 @@
       if (se.length) out.push(`세운 ${se.join(' · ')}`);
       const months = (a.months || []).map((m) => `${m.year}.${pad2(m.month)} ${m.ganzhi}`).join(' / ');
       if (months) out.push(`앞으로 12달 월운 ${months}`);
+      if (window.Saju.calcBasisText) out.push(window.Saju.calcBasisText(a));
       out.push('');
     }
     return out.join('\n').trim();
@@ -3976,6 +4054,7 @@
     if (want && ['saju', 'tarot', 'mixed', 'history', 'landing'].includes(want)) state.mode = want;
     initPeople($('#sajuPeople'), 1);
     initPeople($('#mixedPeople'), 1);
+    renderCalcOptions();
     initSajuAnnualYearControl();
     initReportView();
     renderSpreadPicker();
@@ -4238,6 +4317,13 @@
         ? `<div class="tps-follow"><h2>추가 질문과 답</h2>${st.followups.map((f) => `<div class="tps-follow-q">Q. ${esc(f.q)}</div><div class="tps-body">${renderMD(f.a || '')}</div>`).join('')}</div>`
         : '';
       const today = new Date().toLocaleDateString('ko-KR');
+      // 통합 상담 PDF — 사주 계산 기준도 명식 대신 한 줄로 적는다 (v2.3.33)
+      const basis = (mode === 'mixed' && (st.people || []).length && window.Saju.calcBasisText)
+        ? Array.from(new Set(st.people.map((p) => window.Saju.calcBasisText({
+          jasiMode: p.jasiMode, timeAdjust: p.timeAdjust, timeMode: p.timeMode, hourUnknown: p.hourUnknown,
+          applied: (p.timeMode === 'sijin' || p.hourUnknown) ? false : undefined,
+        })))).join(' · ')
+        : '';
       return `
         <div class="tps-head">
           <div>
@@ -4247,6 +4333,7 @@
           <div class="tps-meta">${esc(today)}</div>
         </div>
         ${storyHtml}
+        ${basis ? `<div class="tps-basis">${esc(basis)}</div>` : ''}
         ${cardsHtml ? `<div class="tps-cards">${cardsHtml}</div>` : ''}
         <div class="tps-body">${bodyHtml}</div>
         ${followHtml}

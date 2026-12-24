@@ -118,6 +118,69 @@
     return { year: t.year, month: t.month, day: t.day };
   }
 
+  /* ────────────────────────── 계산 기준 옵션 (v2.3.33) ────────────────────────── */
+  // 자시 기준 — yaja: 야자시·조자시(기본, 23:00~00:59는 그 날 일주 그대로) / jung: 정자시(23:30부터 다음 날 일주)
+  // 시간 보정 — offsetMin 은 출생 시각(KST)에 더하는 분(음수 = 그만큼 뺀다).
+  //   0 = 보정 안 함(기본), -30 = 대한민국 공통(동경 127.5°), 나머지는 도시의 경도(동경 135°와의 차이 × 4분)로 뺀 분.
+  const JASI_MODES = [
+    { key: 'yaja', label: '야자시·조자시 (기본)', short: '야자시·조자시' },
+    { key: 'jung', label: '정자시 (23:30~ 다음날)', short: '정자시' },
+  ];
+  const TIME_ADJUST_GROUP = '지역별로 더 정밀하게 (다른 만세력과 2~3분 다를 수 있어요)';
+  const TIME_ADJUST = [
+    { key: 'none', label: '보정 안 함 (KST 그대로 · 기본)', short: '보정 안 함', offsetMin: 0 },
+    { key: 'kr30', label: '대한민국 공통 (-30분)', short: '대한민국 공통', offsetMin: -30 },
+    { key: 'seoul', label: '서울 (-32분)', short: '서울', offsetMin: -32 },
+    { key: 'incheon', label: '인천 (-33분)', short: '인천', offsetMin: -33 },
+    { key: 'suwon', label: '수원·경기 (-32분)', short: '수원·경기', offsetMin: -32 },
+    { key: 'chuncheon', label: '춘천 (-31분)', short: '춘천', offsetMin: -31 },
+    { key: 'gangneung', label: '강릉 (-24분)', short: '강릉', offsetMin: -24 },
+    { key: 'wonju', label: '원주(강원) (-28분)', short: '원주(강원)', offsetMin: -28 },
+    { key: 'daejeon', label: '대전 (-30분)', short: '대전', offsetMin: -30 },
+    { key: 'cheongju', label: '청주 (-30분)', short: '청주', offsetMin: -30 },
+    { key: 'cheonan', label: '천안(충남) (-31분)', short: '천안(충남)', offsetMin: -31 },
+    { key: 'jeonju', label: '전주 (-31분)', short: '전주', offsetMin: -31 },
+    { key: 'gwangju', label: '광주 (-32분)', short: '광주', offsetMin: -32 },
+    { key: 'mokpo', label: '목포 (-34분)', short: '목포', offsetMin: -34 },
+    { key: 'yeosu', label: '여수 (-29분)', short: '여수', offsetMin: -29 },
+    { key: 'suncheon', label: '순천(전남) (-30분)', short: '순천(전남)', offsetMin: -30 },
+    { key: 'daegu', label: '대구 (-26분)', short: '대구', offsetMin: -26 },
+    { key: 'andong', label: '안동 (-25분)', short: '안동', offsetMin: -25 },
+    { key: 'pohang', label: '포항 (-23분)', short: '포항', offsetMin: -23 },
+    { key: 'ulsan', label: '울산 (-23분)', short: '울산', offsetMin: -23 },
+    { key: 'busan', label: '부산 (-24분)', short: '부산', offsetMin: -24 },
+    { key: 'changwon', label: '창원 (-25분)', short: '창원', offsetMin: -25 },
+    { key: 'jeju', label: '제주 (-34분)', short: '제주', offsetMin: -34 },
+  ];
+  const DEFAULT_CALC = { jasiMode: 'yaja', timeAdjust: 'none' };
+  function timeAdjustInfo(key) {
+    return TIME_ADJUST.find((x) => x.key === key) || TIME_ADJUST[0];
+  }
+  /** 자시 기준·시간 보정 값을 안전한 기본값과 함께 돌려준다 (저장값이 없거나 모르는 값이면 기본값) */
+  function normalizeCalcOptions(opt) {
+    const o = opt || {};
+    return {
+      jasiMode: o.jasiMode === 'jung' ? 'jung' : 'yaja',
+      timeAdjust: TIME_ADJUST.some((x) => x.key === o.timeAdjust) ? o.timeAdjust : 'none',
+    };
+  }
+  /** 리포트·명식표 아래에 작게 적는 한 줄 — 계산 기준: 야자시·조자시 · 부산(-24분 보정) · 서머타임 자동 반영 */
+  function calcBasisText(src) {
+    const c = (src && src.r && src.r.calc) ? src.r.calc : (src && src.calc) ? src.calc : Object.assign({}, normalizeCalcOptions(src || {}), { applied: undefined });
+    const jasi = c.jasiMode === 'jung' ? '정자시' : '야자시·조자시';
+    const key = c.timeAdjust || 'none';
+    let adj = '보정 안 함(KST 그대로)';
+    if (key !== 'none') {
+      const info = timeAdjustInfo(key);
+      adj = key === 'kr30' ? '대한민국 공통(-30분 보정)' : `${info.short}(${info.offsetMin}분 보정)`;
+    }
+    let text = `계산 기준: ${jasi} · ${adj} · 서머타임 자동 반영`;
+    if (key !== 'none' && c.applied === false) {
+      text += c.hourUnknown ? ' · 시간 모름은 보정 미적용' : (c.timeMode === 'sijin' ? ' · 시진 선택은 보정 미적용' : '');
+    }
+    return text;
+  }
+
   /* ────────────────────────── 음력 ↔ 양력 ────────────────────────── */
   // 1900~2100 음력 월 정보(비트): 윤달·월 크기
   const LUNAR_INFO = [
@@ -248,12 +311,25 @@
   }
 
   /* ────────────────────────── 사주 네 기둥 ────────────────────────── */
-  /** 연·월·일·시 기둥을 60갑자 글자로 구한다 (KST 기준). */
-  function fourPillars(y, m, d, hour, minute) {
-    const utc = kstToUtc(y, m, d, hour, minute);
+  /**
+   * 연·월·일·시 기둥을 60갑자 글자로 구한다 (KST 기준).
+   * calc = { jasiMode: 'yaja'|'jung', offsetMin: 0|-30|..., applyAdjust?: boolean }
+   *   offsetMin 이 있으면 출생 시각에서 그만큼(음수) 빼서 시주·절입 시각·정자시 경계에 함께 반영한다.
+   */
+  function fourPillars(y, m, d, hour, minute, calc) {
+    const c = calc || {};
+    const jasiMode = c.jasiMode === 'jung' ? 'jung' : 'yaja';
+    const off = Number(c.offsetMin) || 0;
+    const applyAdjust = off !== 0 && c.applyAdjust !== false;
+    let ay = y, am = m, ad = d, ah = hour, amin = minute;
+    if (applyAdjust) {
+      const t = new Date(Date.UTC(y, m - 1, d, hour, minute) + off * 60000);
+      ay = t.getUTCFullYear(); am = t.getUTCMonth() + 1; ad = t.getUTCDate(); ah = t.getUTCHours(); amin = t.getUTCMinutes();
+    }
+    const utc = kstToUtc(ay, am, ad, ah, amin);
     // 연주: 입춘 전이면 지난해
-    const ipchun = termInstant(y, 315);
-    const pillarYear = utc < ipchun ? y - 1 : y;
+    const ipchun = termInstant(ay, 315);
+    const pillarYear = utc < ipchun ? ay - 1 : ay;
     // 월주: 태양 황경이 입춘(315°)에서 얼마나 지났는지로 정한다
     const monthIdx = Math.floor(mod(sunLongitude(utc) - 315, 360) / 30);
     const yStem = mod(pillarYear - 4, 10);
@@ -262,13 +338,16 @@
     const monthStem = mod((yStem % 5) * 2 + 2 + monthIdx, 10);
     const monthBranch = mod(2 + monthIdx, 12); // 인월(2)부터
     // 일주: 1992-10-24(癸酉) 기준 60갑자
-    const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1992, 9, 24)) / MS_DAY);
+    let days = Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(1992, 9, 24)) / MS_DAY);
+    // 정자시 — 23:30 이후(보정 후 시각 기준)는 다음 날 일주로 본다. 시주 천간도 바뀐 일간을 따른다.
+    const dayShift = jasiMode === 'jung' && (ah * 60 + amin) >= 23 * 60 + 30 ? 1 : 0;
+    days += dayShift;
     const dayIdx = mod(9 + days, 60);
     const dStem = dayIdx % 10;
     const dBranch = dayIdx % 12;
     // 시주: 23시~00시59분은 자시. 자시 천간 = 일간*2
-    const hh = hour === 23 ? 0 : hour;
-    const hBranch = mod(Math.floor((60 * hh + minute + 60) / 120), 12);
+    const hh = ah === 23 ? 0 : ah;
+    const hBranch = mod(Math.floor((60 * hh + amin + 60) / 120), 12);
     const hStem = mod((dStem % 5) * 2 + hBranch, 10);
     return {
       year: { stem: STEMS[yStem], branch: BRANCHES[yBranch] },
@@ -278,6 +357,11 @@
       utc,
       pillarYear,
       monthIdx,
+      jasiMode,
+      offsetMin: applyAdjust ? off : 0,
+      applied: applyAdjust,
+      dayShift,
+      effective: { year: ay, month: am, day: ad, hour: ah, minute: amin },
     };
   }
 
@@ -538,7 +622,16 @@
     const hour = hourUnknown ? 12 : Math.min(23, Math.max(0, Math.round(+opt.hour || 0)));
     const minute = hourUnknown ? 0 : Math.min(59, Math.max(0, Math.round(+opt.minute || 0)));
 
-    const fp = fourPillars(solar.year, solar.month, solar.day, hour, minute);
+    // v2.3.33 — 자시 기준·시간 보정. 시간 모름이나 12시진 선택(대표 정시)은 보정하지 않는다.
+    const calcOpt = normalizeCalcOptions(opt);
+    const timeMode = opt.timeMode === 'sijin' ? 'sijin' : 'clock';
+    const adjInfo = timeAdjustInfo(calcOpt.timeAdjust);
+    const applyAdjust = !hourUnknown && timeMode !== 'sijin' && adjInfo.offsetMin !== 0;
+    const fp = fourPillars(solar.year, solar.month, solar.day, hour, minute, {
+      jasiMode: calcOpt.jasiMode,
+      offsetMin: adjInfo.offsetMin,
+      applyAdjust,
+    });
     const dayStem = fp.day.stem;
     const dayBranch = fp.day.branch;
 
@@ -609,7 +702,21 @@
     const wolunNext = computeWolun(dayStem, targetYear + 1);
 
     return {
-      input: { year: y, month: m, day: d, hour, minute, hourUnknown, gender, calendar, leap: !!opt.leap },
+      input: {
+        year: y, month: m, day: d, hour, minute, hourUnknown, gender, calendar, leap: !!opt.leap,
+        jasiMode: calcOpt.jasiMode, timeAdjust: calcOpt.timeAdjust, timeMode,
+      },
+      // 계산 기준 — 리포트·명식표에 한 줄로 적는다
+      calc: {
+        jasiMode: calcOpt.jasiMode,
+        timeAdjust: calcOpt.timeAdjust,
+        offsetMin: applyAdjust ? adjInfo.offsetMin : 0,
+        applied: applyAdjust,
+        timeMode,
+        hourUnknown,
+        dayShift: fp.dayShift,
+        effective: fp.effective,
+      },
       solar,
       lunar: (() => {
         if (calendar === 'lunar') return { year: y, month: m, day: d, isLeapMonth: !!opt.leap };
@@ -1188,6 +1295,8 @@
     upcomingMonths, yearMonths, pairReading, buildBrief, personBrief, basicReading,
     parseBirthDate, parseBirthTime, formatBirthDateInput,
     SIJIN, parseSiJin, monthSignal,
+    TIME_ADJUST, TIME_ADJUST_GROUP, JASI_MODES, DEFAULT_CALC,
+    timeAdjustInfo, normalizeCalcOptions, calcBasisText,
   };
 
   root.Saju = Saju;

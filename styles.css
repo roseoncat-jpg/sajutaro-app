@@ -1167,3 +1167,32 @@ body.rpt-pdf-capturing .rpt-pages [contenteditable] {
   outline: none !important; background: none !important; box-shadow: none !important;
 }
 body.rpt-pdf-capturing .rpt-pages .rpt-page.rpt-over::after { content: none !important; display: none !important; }
+
+/* ───────────── v2.3.33: 사주 계산 기준(자시 기준 · 태어난 지역/시간 보정) ───────────── */
+.calc-opts {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end;
+  margin: 4px 0 16px; padding: 10px 12px 8px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: rgba(232, 192, 125, .05);
+}
+.calc-opt { flex: 1 1 180px; min-width: 0; }
+.calc-opt-wide { flex: 2 1 260px; }
+.calc-opt-label { display: block; font-size: .8em; font-weight: 700; color: var(--text-dim); margin-bottom: 4px; }
+.calc-opts select { width: 100%; min-height: 40px; padding: .35em .6em; font-size: .9em; }
+.calc-opt-hint { flex: 1 1 100%; margin: 0; font-size: .78em; color: var(--text-soft); line-height: 1.55; }
+.calc-status { flex: 1 1 100%; margin: 0; font-size: .78em; color: var(--gold); letter-spacing: .01em; }
+/* 명식표·궁합 아래 작은 계산 기준 한 줄 */
+.calc-basis {
+  margin: 8px 0 0; font-size: .78em; color: var(--text-soft);
+  letter-spacing: .01em; line-height: 1.5;
+}
+.pair-box .calc-basis { margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(224, 160, 184, .3); }
+/* 68쪽 분석지 — 원국표 아래 계산 기준 한 줄 */
+.rpt-basis { margin: 2pt 0 8pt; font-size: 8.4pt; color: #6b5f72; letter-spacing: .01em; }
+.rpt-box .rpt-basis { margin: 5pt 0 0; }
+/* 타로·통합 상담 PDF — 사연 아래 계산 기준 한 줄 */
+#tarotPrintSheet .tps-basis { margin: 0 0 12px; font-size: 8.8pt; color: #665d6e; letter-spacing: .01em; }
+@media (max-width: 520px) {
+  .calc-opts { padding: 9px 10px 7px; gap: 6px 10px; }
+  .calc-opt, .calc-opt-wide { flex: 1 1 100%; }
+}

@@ -333,6 +333,11 @@
 
   function nameOf(a) { return (a.name || '').trim() || '이름을 밝히지 않은 내담자'; }
   function callName(a) { return (a.name || '').trim() ? (a.name || '').trim() + '님' : '내담자님'; }
+  /** 계산 기준 한 줄 — 명식표 아래에 작게 적는다 (v2.3.33) */
+  function calcBasisLine(a) {
+    const t = root.Saju && root.Saju.calcBasisText ? root.Saju.calcBasisText(a) : '';
+    return t ? `<p class="rpt-basis">${esc(t)}</p>` : '';
+  }
 
   function strengthWord(a) {
     return a.strength === 'strong' ? '신강(힘이 센 편)' : a.strength === 'weak' ? '신약(힘이 여린 편)' : '중화(힘이 고른 편)';
@@ -385,7 +390,7 @@
         <h2 class="rpt-h2">목차</h2>
         <p class="rpt-lead">이 분석지는 ${meta.count}쪽입니다. 궁금한 곳부터 펼쳐 보셔도 좋아요. 다만 <b>제1장 원국과 오행</b>은 모든 이야기의 뿌리이니 한 번은 천천히 읽어 보시길 권합니다.</p>
         <ol class="rpt-toc">${rows}</ol>
-        ${box('이 분석지에 대하여', `<p>${meta.brand.name ? esc(meta.brand.name) + '의 ' : ''}${esc(meta.brand.counselor || '상담사')}가 ${esc(callName(meta.a))}의 만세력을 계산해 쓴 분석지입니다. 만세력 계산은 한국 표준시(KST)와 절입 시각을 기준으로 했어요.</p><p>신강약·격국·용신은 계산으로 얻은 참고값입니다. 결론을 밀어붙이는 근거로 쓰지 않고, 생활을 고르는 데 쓰는 지도로 읽어 주세요.</p>`, 'gold')}
+        ${box('이 분석지에 대하여', `<p>${meta.brand.name ? esc(meta.brand.name) + '의 ' : ''}${esc(meta.brand.counselor || '상담사')}가 ${esc(callName(meta.a))}의 만세력을 계산해 쓴 분석지입니다. 만세력 계산은 한국 표준시(KST)와 절입 시각을 기준으로 했어요.</p><p>신강약·격국·용신은 계산으로 얻은 참고값입니다. 결론을 밀어붙이는 근거로 쓰지 않고, 생활을 고르는 데 쓰는 지도로 읽어 주세요.</p>${calcBasisLine(meta.a)}`, 'gold')}
       ` };
   }
 
@@ -416,6 +421,7 @@
       <h2 class="rpt-h2">원국표</h2>
       ${lead(`사주는 태어난 해·달·날·시를 각각 두 글자로 적은 여덟 글자입니다. 위쪽 두 줄이 하늘의 기운(천간), 아래쪽 두 줄이 땅의 기운(지지)이에요. ${esc(callName(a))}의 원국은 <b>${esc(pillarsLine(a))}</b>입니다.`)}
       ${pillarTable(a)}
+      ${calcBasisLine(a)}
       ${box('읽는 법', `<p>시주 → 일주 → 월주 → 연주 순서로 오른쪽에서 왼쪽으로 읽습니다. <b>일주</b>의 위 글자(일간)가 바로 '나'이고, 아래 글자(일지)는 마음 깊은 곳과 배우자 자리입니다. <b>월주</b>는 타고난 계절이자 사회에서 쓰는 힘이에요.</p><p>${esc(callName(a))}의 일간은 <b>${esc(a.r.dayStem)}(${esc(DM_LABEL[a.r.dayStem])})</b>, 일지는 <b>${esc(a.r.dayBranch)}</b>입니다. 이 두 글자가 이 분석지 전체의 중심입니다.</p>`)}
       ${h3('네 기둥이 하는 일')}
       ${p(`<b>연주</b>는 나고 자란 환경과 집안의 결을 봅니다. <b>월주</b>는 부모와 사회, 내가 세상에 나가 쓰는 힘입니다. <b>일주</b>는 나 자신과 마음 깊은 곳, 배우자 자리입니다. <b>시주</b>는 자녀와 후배, 그리고 마음이 향하는 곳을 봅니다.`)}
@@ -1861,7 +1867,7 @@ ${renderHTML(report)}
   const Report = {
     DEFAULT_BRAND, FONT_STACK, buildReport, render, renderHTML, exportHTML, fit, overflowPages, reportCSS,
     nameOf, birthLine, pillarsLine, todayText, chapterList: (r) => r.chapters,
-    monthGauge, donutParts, svgDonut,
+    monthGauge, donutParts, svgDonut, calcBasisLine,
   };
   root.Report = Report;
   if (typeof module !== 'undefined' && module.exports) module.exports = Report;

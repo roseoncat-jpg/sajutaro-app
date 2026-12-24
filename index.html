@@ -150,6 +150,7 @@
           <button type="button" class="btn ghost small" id="sajuAddPerson">+ 사람 더 넣기</button>
           <span class="hint" id="sajuAddHint">가족 궁합은 4명까지 볼 수 있어요.</span>
         </div>
+        <div class="calc-opts-slot" data-calc-slot="saju"></div>
 
         <div class="field">
           <label for="sajuConcern">고민 (있으면 적어 주세요)</label>
@@ -161,7 +162,7 @@
           <button type="button" class="btn primary" id="sajuGo">🔮 풀이 시작</button>
           <button type="button" class="btn ghost" id="sajuChart">명식만 보기</button>
         </div>
-        <p class="panel-foot" id="sajuFoot">생년월일은 숫자 8자리만 치면 돼요(예: 19850415). 시간은 0930처럼 치거나 <b>시진 선택</b>으로 12시진 가운데 골라도 돼요. 시주는 한국 표준시(KST) 기준이고, 태어난 시간을 모르면 '시간 모름'을 골라 주세요.</p>
+        <p class="panel-foot" id="sajuFoot">생년월일은 숫자 8자리만 치면 돼요(예: 19850415). 시간은 0930처럼 치거나 <b>시진 선택</b>으로 12시진 가운데 골라도 돼요. 시주는 한국 표준시(KST) 기준이고, 태어난 시간을 모르면 '시간 모름'을 골라 주세요. 23시대 출생이나 절입일 경계는 <b>자시 기준</b>과 <b>태어난 지역 / 시간 보정</b>으로 맞춰 볼 수 있어요(기본은 야자시·조자시 · 보정 안 함).</p>
       </div>
 
       <div class="panel result-panel" id="sajuResult">
@@ -325,6 +326,7 @@
           <button type="button" class="btn ghost small" id="mixedAddPerson">+ 사람 더 넣기</button>
           <span class="hint" id="mixedAddHint">상대 생년월일을 알면 함께 볼 수 있어요.</span>
         </div>
+        <div class="calc-opts-slot" data-calc-slot="mixed"></div>
         <div class="field">
           <label for="mixedSpread">카드 배열</label>
           <select id="mixedSpread">
@@ -401,6 +403,7 @@
           </div>
         </div>
         <div id="reportPeople"></div>
+        <div class="calc-opts-slot" data-calc-slot="report"></div>
         <div class="field">
           <label for="reportTopic">주제</label>
           <div class="topic-picker" id="reportTopics" role="radiogroup" aria-label="분석지 주제"></div>
