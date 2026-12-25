@@ -68,7 +68,26 @@
     name: '', counselor: '상담사', point: '#e8c07d',
     cover: '#1b1420', paper: '#fbf7ef', ink: '#2a2430', font: 'myeongjo',
     coverId: 'hanji', coverText: '', covers: [], coverImg: '',
+    greeting: '', closing: '', logo: '',
   };
+
+  /** 짧은 인사말 — 표지 다음 첫 쪽(목차 쪽) 맨 위에 (v2.3.34) */
+  function greetingHTML(brand) {
+    const b = brand || {};
+    const g = String(b.greeting || '').trim();
+    if (!g) return '';
+    const who = brandLine(b);
+    return `<div class="rpt-greeting"><span class="rpt-greeting-t">인사말</span><p>${esc(g).replace(/\n/g, '<br />')}</p>${who ? `<p class="rpt-greeting-sign">— ${esc(who)}</p>` : ''}</div>`;
+  }
+
+  /** 마지막 안내문과 로고 — 맨 마지막 쪽 맨 아래에 (v2.3.34) */
+  function closingHTML(brand) {
+    const b = brand || {};
+    const c = String(b.closing || '').trim();
+    const logo = b.logo || '';
+    if (!c && !logo) return '';
+    return `<div class="rpt-closing">${c ? `<div class="rpt-closing-t">마지막 안내</div><p>${esc(c).replace(/\n/g, '<br />')}</p>` : ''}${logo ? `<img class="rpt-closing-logo" src="${esc(logo)}" alt="로고" />` : ''}</div>`;
+  }
 
   /** 머리말·꼬리말·표지에 찍는 "상호 · 상담사" — 비워 둔 것은 빼고 잇는다 */
   function brandLine(brand) {
@@ -362,6 +381,7 @@
       <div class="rpt-cover-inner">
         <div class="rpt-cover-frame">
           <div class="rpt-cover-top">
+            ${brand.logo ? `<img class="rpt-cover-logo" src="${esc(brand.logo)}" alt="로고" />` : ''}
             <span class="rpt-cover-brand">${esc(txt.brand)}</span>
             <span class="rpt-cover-sub">${meta.annual ? '신년운세 분석서(新年運勢分析書)' : '명리 분석서(命理分析書)'}</span>
           </div>
@@ -387,9 +407,10 @@
   function tocPage(chapters, meta) {
     const rows = chapters.map((c) => `<li><span class="toc-t">${esc(c.title)}</span><span class="toc-d"></span><span class="toc-p">${c.page}</span></li>`).join('');
     return { kind: 'toc', chapter: '목차', body: `
+        ${greetingHTML(meta.brand)}
         <h2 class="rpt-h2">목차</h2>
         <p class="rpt-lead">이 분석지는 ${meta.count}쪽입니다. 궁금한 곳부터 펼쳐 보셔도 좋아요. 다만 <b>제1장 원국과 오행</b>은 모든 이야기의 뿌리이니 한 번은 천천히 읽어 보시길 권합니다.</p>
-        <ol class="rpt-toc">${rows}</ol>
+        <ol class="rpt-toc${chapters.length >= 15 ? ' toc-dense' : ''}">${rows}</ol>
         ${box('이 분석지에 대하여', `<p>${meta.brand.name ? esc(meta.brand.name) + '의 ' : ''}${esc(meta.brand.counselor || '상담사')}가 ${esc(callName(meta.a))}의 만세력을 계산해 쓴 분석지입니다. 만세력 계산은 한국 표준시(KST)와 절입 시각을 기준으로 했어요.</p><p>신강약·격국·용신은 계산으로 얻은 참고값입니다. 결론을 밀어붙이는 근거로 쓰지 않고, 생활을 고르는 데 쓰는 지도로 읽어 주세요.</p>${calcBasisLine(meta.a)}`, 'gold')}
       ` };
   }
@@ -676,6 +697,121 @@
       ['사주를 고칠 수 있나요?', '사주는 고치는 것이 아니라 쓰는 것입니다. 많은 기운은 나누고 적은 기운은 생활로 채우면 됩니다.'],
     ],
   };
+
+  /* ────────────────────────── 더 맞춤 2칸 (v2.3.34) ──────────────────────────
+     결혼·연애 상태(marital)와 지금 하는 일(job) — 고른 값이 있으면 그 상황에
+     어긋나는 문장(기혼자에게 새 연애운, 자영업자에게 이직 권하기 등)을 바꿔 쓴다.
+     '선택 안 함'이면 기존 문장 그대로다. */
+  function normalizeProfile(p) { return root.Saju && root.Saju.normalizeProfile ? root.Saju.normalizeProfile(p) : { marital: 'none', job: 'none' }; }
+  function profileOf(meta) { return normalizeProfile(meta && meta.profile); }
+  function maritalOf(meta) { return profileOf(meta).marital; }
+  function jobOf(meta) { return profileOf(meta).job; }
+
+  const MARITAL_BRANCH = {
+    dating: {
+      loveLead: '애정은 배우자 자리(일지)와 배우자성으로 봅니다. 지금 연애 중이니 이 관계를 오래 가게 하는 쪽에서 두 사람의 결을 봅니다.',
+      loveBoxTitle: '이 관계를 오래 가게 하려면',
+      coupleTitle: '지금 관계를 오래 데우는 법',
+      coupleCueTitle: '둘의 온도를 다시 올리는 자리',
+      coupleCueText: '약속을 새로 만들고, 함께 해 본 적 없는 일을 하나 정해 해 보세요. 이 사주는 함께 움직일 때 마음이 다시 열립니다.',
+      faq: [['지금 관계를 어떻게 오래 가게 하나요?', '상대를 바꾸려 하기보다 내가 느낀 것을 그날 말하세요. 이 사주는 삼킨 말이 관계를 가장 많이 해칩니다.'], ['결혼 이야기는 언제 꺼내면 좋아요?', '두 사람 모두 일정이 안정된 달에 꺼내 보세요. 결정을 재촉하기보다 함께 정리할 것을 적어 보는 것이 먼저입니다.']],
+    },
+    married: {
+      loveLead: '애정은 배우자 자리(일지)와 배우자성으로 봅니다. 결혼 생활 안에서 두 사람이 서로를 어떻게 채우고 있는지, 어디서 지치는지를 봅니다.',
+      loveBoxTitle: '배우자와 오래 가려면',
+      coupleTitle: '부부 사이를 오래 데우는 법',
+      coupleCueTitle: '관계를 다시 데우는 자리',
+      coupleCueText: '새로운 사람을 찾기보다 부부가 함께 해 본 적 없는 일을 하나 정해 보세요. 이 사주는 함께 움직일 때 마음이 다시 열립니다.',
+      faq: [['부부 사이가 자꾸 서먹해져요.', '이 사주는 챙기는 마음이 커서 서운함을 말하지 않고 쌓기 쉬워요. 그날 느낀 것을 짧게라도 말하는 쪽이 관계를 지킵니다.'], ['배우자와 돈 관리는 어떻게 나누면 좋아요?', '공동 지출과 각자 지출을 처음부터 나눠 두세요. 큰 지출은 함께 확인하는 규칙 하나만 있어도 다툼이 줄어듭니다.']],
+    },
+    divorced: {
+      loveLead: '애정은 배우자 자리(일지)와 배우자성으로 봅니다. 한 번 관계를 정리했으니, 다시 인연을 열 때 무엇을 기준으로 삼으면 좋은지 봅니다.',
+      loveBoxTitle: '다시 인연을 연다면',
+      coupleTitle: '다음 인연을 오래 가게 하는 법',
+      coupleCueTitle: '새 인연이 머무는 자리',
+      coupleCueText: '서두르지 말고, 내가 몰입하는 일을 할 때 만나는 사람에게 마음을 열어 보세요. 이 사주는 늦게 만난 인연과 오래 가는 쪽입니다.',
+      faq: [['다시 인연을 만나고 싶어요.', '서두르지 마세요. 이 사주는 내가 몰입하는 자리에서 만난 사람과 오래 갑니다. 한 사람을 천천히 보세요.'], ['지난 관계와 비교하지 않으려면요?', '비교가 떠오를 때는 그 사람의 어떤 장면이 떠올랐는지 한 줄로 적어 보세요. 지금 사람을 새 눈으로 보는 데 도움이 됩니다.']],
+    },
+    widowed: {
+      loveLead: '애정은 배우자 자리(일지)와 배우자성으로 봅니다. 마음이 많이 지났을 시기이니, 서두르지 않고 지금의 관계를 조심스럽게 풀어 봅니다.',
+      loveBoxTitle: '지금의 마음을 돌보며',
+      coupleTitle: '마음을 다독이며 가까운 관계 살피기',
+      coupleCueTitle: '곁의 사람이 머무는 자리',
+      coupleCueText: '지금은 새 인연보다 나를 지탱해 주는 사람과의 시간이 먼저입니다. 그 시간이 마음을 다시 채웁니다.',
+      faq: [['새 인연을 만나는 것이 괜찮을까요?', '서두를 필요는 없습니다. 먼저 나를 지탱해 주는 사람과 시간을 충분히 보내고, 그다음에 결정해도 늦지 않습니다.'], ['마음이 자주 가라앉아요.', '잠과 밥 시간을 먼저 정돈하고, 하루에 한 번 밖에 나가 걷는 것부터 시작하세요. 이 사주의 회복은 생활에서 옵니다.']],
+    },
+  };
+
+  const JOB_BRANCH = {
+    selfemp: {
+      moneyBizHead: '내 사업·일터를 한다면',
+      moveTitle: '일터를 넓히거나 방향을 바꾼다면',
+      moveText: (a) => `지금은 ${esc(a.seyun ? a.seyun.tenGodStem : '-')}의 기운이 들어오는 해입니다. 사업·프리랜서로 일하고 있으니 '이직'보다 일터를 넓힐지, 방향을 바꿀지를 봅니다. 올해는 ${esc(a.seyun ? MONTH_ADVICE[a.seyun.tenGodStem] : '')}입니다. 준비는 지금, 결정은 서두르지 마세요.`,
+      workAction: (a) => ({ t: '일터를 넓히는 시기 정하기', b: `올해는 ${a.seyun ? a.seyun.tenGodStem : '-'}의 기운입니다. 새로 벌이기보다 잘되는 한 가지에 집중하고, 노는 자금은 따로 떼어 두세요.` }),
+      faq: [['사업을 더 키워도 될까요?', '잘되는 한 가지에 집중하고, 노는 자금은 따로 떼어 두세요. 이 사주는 쓰는 만큼 새는 구멍도 함께 커집니다.'], ['지금 일터를 옮기는 것이 좋을까요?', '올해의 세운이 준비에 유리한 흐름입니다. 옮기더라도 본업을 유지한 채 작게 시험한 뒤에 넓히세요.']],
+    },
+    homemaker: {
+      moneyBizHead: '돈을 직접 벌어들인다면',
+      moveTitle: '다시 일을 시작한다면',
+      moveText: (a) => `올해는 ${esc(a.seyun ? a.seyun.tenGodStem : '-')}의 기운이 들어오는 해입니다. 살림·가정 안의 일을 하고 있으니 '이직'보다 다시 일을 시작할 때의 준비를 봅니다. 올해는 ${esc(a.seyun ? MONTH_ADVICE[a.seyun.tenGodStem] : '')}입니다. 작게 시작해 보세요.`,
+      workAction: () => ({ t: '다시 일을 시작할 자리 하나 정하기', b: '작게 시작하세요. 하루 두세 시간부터 시작해 삼 개월만 해 보고 넓혀도 됩니다.' }),
+      faq: [['다시 일을 시작하려면 무엇부터 해야 하나요?', '작게 시작하세요. 하루 두세 시간부터 시작해 삼 개월만 해 보고 넓혀도 됩니다.'], ['살림과 일을 어떻게 나눌까요?', '집안 일의 순서를 먼저 정하고, 내 시간을 먼저 확보하세요. 그 시간이 일의 씨앗이 됩니다.']],
+    },
+    student: {
+      moneyBizHead: '돈을 직접 벌어들인다면',
+      moveTitle: '진로를 정한다면',
+      moveText: (a) => `올해는 ${esc(a.seyun ? a.seyun.tenGodStem : '-')}의 기운이 들어오는 해입니다. 학생이니 '이직'보다 전공과 진로, 첫 일자리를 봅니다. 올해는 ${esc(a.seyun ? MONTH_ADVICE[a.seyun.tenGodStem] : '')}입니다. 배움에 힘을 실어 보세요.`,
+      workAction: () => ({ t: '배운 것 하나를 결과물로 내놓기', b: '수업 과제나 작은 작품 하나를 밖으로 꺼내 보세요. 그 경험이 진로를 좁혀 줍니다.' }),
+      faq: [['어떤 공부가 나에게 맞을까요?', '잘하는 일에 붙는 것 하나를 고르세요. 이 사주는 배운 것이 곧 결과물이 됩니다.'], ['취업 준비는 언제부터 하는 것이 좋아요?', '졸업 전에 작은 결과물 하나를 만들어 두세요. 준비는 지금부터가 좋습니다.']],
+    },
+    jobseeker: {
+      moneyBizHead: '돈을 직접 벌어들인다면',
+      moveTitle: '새 자리를 찾는다면',
+      moveText: (a) => `올해는 ${esc(a.seyun ? a.seyun.tenGodStem : '-')}의 기운이 들어오는 해입니다. 지금은 새 자리를 찾는 중이니 이직보다 구직·면접·쉬어 가는 시간으로 봅니다. 올해는 ${esc(a.seyun ? MONTH_ADVICE[a.seyun.tenGodStem] : '')}입니다. 조급해하지 마세요.`,
+      workAction: () => ({ t: '한 달에 세 곳만 골라 지원하기', b: '무작정 넓히기보다 조건이 맞는 곳을 골라 지원하세요. 남는 시간에는 쉬지 않고 한 가지만 해 보세요.' }),
+      faq: [['구직이 잘 안 돼요.', '조건이 맞는 곳을 골라 지원하세요. 넓히기보다 한 곳에 맞춰 준비하는 쪽이 이 사주에 맞습니다.'], ['쉬는 동안 무엇을 하면 좋아요?', '잠과 밥 시간을 정하고, 하루 한 가지 배움을 정해 보세요. 지금의 쉼이 다음 자리의 바탕이 됩니다.']],
+    },
+    retired: {
+      moneyBizHead: '돈을 직접 벌어들인다면',
+      moveTitle: '은퇴 뒤 할 일을 정한다면',
+      moveText: (a) => `올해는 ${esc(a.seyun ? a.seyun.tenGodStem : '-')}의 기운이 들어오는 해입니다. 은퇴한 시기이니 '이직'보다 은퇴 후의 활동·나눔·여유를 봅니다. 올해는 ${esc(a.seyun ? MONTH_ADVICE[a.seyun.tenGodStem] : '')}입니다. 몸에 맞는 속도로 움직이세요.`,
+      workAction: () => ({ t: '좋아하는 것을 나누는 자리 하나 만들기', b: '배운 것·경험을 나누는 작은 모임이나 자원 활동을 하나 골라 보세요.' }),
+      faq: [['은퇴 후에는 무엇을 하며 지내면 좋을까요?', '좋아하는 것을 나누는 자리를 하나 만들어 보세요. 이 사주는 나눌수록 기운이 도는 구조입니다.'], ['건강을 챙기려면요?', '정해진 시간에 밥을 먹고, 매일 같은 시간에 밖에 나가 걷는 것부터 시작하세요.']],
+    },
+  };
+
+  /** 올해 달의 안정·대비 지수로 '움직일 달'과 '조심할 달'을 고른다 */
+  function monthPicks(a) {
+    const sc = (a.months || []).map((m) => ({ m, sig: monthGauge(a, m) }));
+    const byStance = sc.slice().sort((p, q) => (q.sig.stance - q.sig.alert) - (p.sig.stance - p.sig.alert));
+    const byAlert = sc.slice().sort((p, q) => q.sig.alert - p.sig.alert);
+    const labels = (arr) => arr.map((x) => x.m.label).join(' · ');
+    return { sc, byStance, byAlert, best: labels(byStance.slice(0, 3)), care: labels(byAlert.slice(0, 3)), bestList: byStance.slice(0, 3), careList: byAlert.slice(0, 3) };
+  }
+
+  /* 12개월 플래너의 체크 문구 — 십신마다 일·재물·관계에 먼저 할 일 */
+  const PLAN_ACT = {
+    비견: { work: '내 일을 먼저 정하고, 남의 부탁은 하루 미루어 보고 답하세요.', money: '사람과 나누는 지출을 줄이고, 내 몫을 먼저 떼어 두세요.', people: '내 편 한 사람에게 먼저 연락해 보세요.' },
+    겁재: { work: '역할과 몫을 글로 나눈 뒤에 함께 움직이세요.', money: '빌려주기와 함께 투자는 이번 달에는 미루세요.', people: '경쟁보다 규칙을 먼저 정해 두세요.' },
+    식신: { work: '만들어 둔 것 하나를 밖으로 꺼내 보세요.', money: '잘 만든 결과물이 돈이 되는 달입니다. 작은 판매를 시험해 보세요.', people: '사람을 대접하는 자리에서 인연이 옵니다.' },
+    상관: { work: '말과 글로 이름을 알리세요. 중요한 말은 글로 남기세요.', money: '지출이 커지기 쉬우니 큰 결제는 하루 미루세요.', people: '말이 날카로워지지 않게 한 박자 쉬어 말하세요.' },
+    편재: { work: '새 기회가 들어오는 달입니다. 작게 시험해 보세요.', money: '들어온 돈의 절반은 손대지 않는 통에 먼저 넣으세요.', people: '새 얼굴을 만나되 돈 이야기는 나중에 꺼내세요.' },
+    정재: { work: '미뤄 둔 일을 하나 끝내세요.', money: '들어오는 돈이 쌓이는 달입니다. 고정 지출을 정리하세요.', people: '약속을 지키는 사람으로 이름을 남기세요.' },
+    편관: { work: '숙제가 오는 달입니다. 하나씩 끝내고 잠을 먼저 챙기세요.', money: '예상치 못한 지출을 대비해 여유분을 남겨 두세요.', people: '감정이 올라오면 결정을 하루 미루세요.' },
+    정관: { work: '계약·약속·자격에 좋은 달입니다. 문서로 남기세요.', money: '정산과 결제일을 정리하세요.', people: '윗사람과 스승에게 먼저 물어보세요.' },
+    편인: { work: '혼자 깊이 정리하고 공부하세요.', money: '충동 지출을 조심하고, 계획만 세우세요.', people: '밤에 결론을 내리지 마세요. 낮에 다시 보세요.' },
+    정인: { work: '배우고 도움받기 좋은 달입니다. 스승을 찾아보세요.', money: '배움과 문서에 쓰는 돈은 남습니다.', people: '도움을 청하고, 받은 도움은 꼭 알려 주세요.' },
+  };
+
+  /* 선택 타이밍 6가지 — 움직일 때/멈출 때에 고를 달의 조건 */
+  const TIMING_ITEMS = [
+    { key: 'job', title: '이직 · 일자리', good: ['정관', '편관', '정재', '식신'], bad: ['편관', '겁재', '상관'], tip: '서류와 실력을 먼저 만들고, 마음이 급한 날의 결정은 하루 미뤄 두세요.' },
+    { key: 'start', title: '창업 · 새로 시작', good: ['식신', '편재', '정관', '정인'], bad: ['겁재', '상관', '편관'], tip: '본업이나 수입을 유지한 채 작게 시작하고, 석 달 안에 손익을 확인할 수 있는 규모로 정하세요.' },
+    { key: 'move', title: '이사 · 자리 옮김', good: ['정재', '정관', '편재', '식신'], bad: ['충', '편관', '겁재'], tip: '집을 구경하는 것과 계약하는 것은 나누어 하세요. 계약서의 날짜와 금액은 두 번 확인하세요.' },
+    { key: 'contract', title: '계약 · 약속', good: ['정관', '정재', '정인'], bad: ['상관', '겁재', '편관'], tip: '입으로 정한 것은 글로 남기세요. 서명 전날 하루 시간을 두고 다시 읽으세요.' },
+    { key: 'spend', title: '큰 지출 · 투자', good: ['정재', '정인'], bad: ['편재', '겁재', '상관'], tip: '큰 금액은 하루 뒤에 다시 보세요. 빌려주기와 보증은 이 사주에 맞지 않습니다.' },
+    { key: 'relation', title: '관계 결정 · 고백 · 선', good: ['정관', '정재', '정인', '식신'], bad: ['상관', '겁재', '원진'], tip: '마음이 급한 날의 말은 하루 미뤄 두세요. 결정은 마음이 가라앉은 날 하세요.' },
+  ];
 
   /** 기운과 나의 관계 한 줄 */
   function elSentence(a, e) {
@@ -1006,6 +1142,10 @@
     const c = (k) => counts[k] || 0;
     const name = callName(a);
     const strongEls = a.strong.map((e) => T_.EL[e].name).join('·');
+    const marital = maritalOf(meta);
+    const mb = MARITAL_BRANCH[marital] || null;
+    const jobKind = jobOf(meta);
+    const jb = JOB_BRANCH[jobKind] || null;
 
     /* 1. 성격 */
     out.push(page(meta, ch, '성격과 기질 — 겉의 나, 속의 나', `
@@ -1043,8 +1183,7 @@
       ${p(`비겁(나와 비슷한 힘)이 <b>${c('비견') + c('겁재')}개</b>입니다. ${c('비견') + c('겁재') >= 2 ? '사람 때문에 돈이 나가는 자리가 생깁니다. 빌려주기, 함께 투자하기, 보증 서기는 이 사주에 가장 위험한 지출입니다. 정이 앞서도 한 번 더 미루세요.' : '사람 때문에 돈이 나가는 일은 적은 편입니다. 대신 혼자 결정할 때 지출이 커지니 큰 지출 전날 밤에 한 번 더 보세요.'}`)}
       ${h3('이 사주에 맞는 돈 관리 3단계')}
       ${p(`① 들어오는 돈의 30%는 자동이체로 먼저 떼어 둡니다. ② 남은 돈으로만 생활하고, 카드 결제일과 통장을 하나로 모읍니다. ③ 세 달에 한 번, 지출을 한 줄로 적어 봅니다. 이 세 가지가 이 사주의 재물 그릇을 키웁니다.`)}
-      ${h3('사업을 한다면')}${p(`${c('편관') + c('정관') >= 2 ? '관성이 있어 조직과 계약을 다루는 힘이 있습니다. 사업보다는 직장·전문직 안에서 책임을 맡는 쪽이 안정적이에요.' : '관성이 적어 혼자 판을 만드는 쪽이 편합니다. 다만 계약서와 정산은 반드시 문서로 남기세요.'}`)}
-      ${h3('돈과 사람의 거리')}
+      ${h3(jb ? esc(jb.moneyBizHead) : '사업을 한다면')}${p(`${c('편관') + c('정관') >= 2 ? '관성이 있어 조직과 계약을 다루는 힘이 있습니다. 사업보다는 직장·전문직 안에서 책임을 맡는 쪽이 안정적이에요.' : '관성이 적어 혼자 판을 만드는 쪽이 편합니다. 다만 계약서와 정산은 반드시 문서로 남기세요.'}`)}      ${h3('돈과 사람의 거리')}
       ${p(`이 사주는 사람을 통해 돈이 오는 구조입니다. 그래서 사람을 끊으면 돈도 끊깁니다. 다만 사람과 돈을 같은 통에 넣으면 관계가 상합니다. 일과 돈은 문서로, 마음은 마음대로 나눠 두세요.`)}
       ${p(`큰돈이 들어오는 해에는 지출도 함께 커집니다. 들어온 돈의 절반을 먼저 옮겨 두는 습관 하나가 이 사주의 재물을 지킵니다.`)}
       ${box('주의', '<p>점술이나 상담으로 큰돈을 만들겠다는 계획은 이 사주에 맞지 않습니다. 사람을 오래 만나 신뢰를 쌓고, 그 신뢰가 돈이 되는 구조가 가장 안전합니다.</p>', 'gold')}
@@ -1064,7 +1203,7 @@
       <h2 class="rpt-h2">오래 가는 일의 조건</h2>
       ${p(`직업을 고를 때 이 사주가 먼저 봐야 할 것은 '돈이 되는가'보다 '10년을 할 수 있는가'입니다. ${esc(callName(a))}은 ${esc(T_.DM[a.r.dayStem].shadow.split('.')[0])}는 점이 있어, 맞지 않는 일을 오래 하면 몸이 먼저 신호를 보냅니다.`)}
       ${h3('잘 맞는 환경')}${p(`${(c('편관') + c('정관')) >= 2 ? '규칙이 있는 조직, 책임이 분명한 자리' : '자율성이 있는 환경, 혼자 집중할 수 있는 자리'}가 편합니다. ${(c('비견') + c('겁재')) >= 2 ? '사람이 많은 곳에서 에너지가 오르지만, 내 몫이 분명해야 오래 갑니다.' : '사람을 많이 상대하는 일은 짧게, 깊이 집중하는 일은 길게 배치하세요.'}`)}
-      ${h3('이직을 생각한다면')}${p(`바꾸는 시기는 세운이 움직이는 해가 좋습니다. 올해는 <b>${esc(a.seyun ? a.seyun.tenGodStem : '-')}</b>의 기운이니, ${esc(a.seyun ? MONTH_ADVICE[a.seyun.tenGodStem] : '')}입니다. 이 시기에 준비하고, 결정은 서두르지 마세요.`)}
+      ${h3(jb ? esc(jb.moveTitle) : '이직을 생각한다면')}${p(jb ? jb.moveText(a) : `바꾸는 시기는 세운이 움직이는 해가 좋습니다. 올해는 <b>${esc(a.seyun ? a.seyun.tenGodStem : '-')}</b>의 기운이니, ${esc(a.seyun ? MONTH_ADVICE[a.seyun.tenGodStem] : '')}입니다. 이 시기에 준비하고, 결정은 서두르지 마세요.`)}
       ${p(`일이 안 풀릴 때는 능력이 아니라 자리 문제일 때가 많습니다. 같은 능력도 맞는 자리에서 두 배가 되고, 맞지 않는 자리에서 반으로 줄어듭니다. 지금 자리가 나를 쓰고 있는지, 내가 자리를 쓰고 있는지 한 번 물어보세요.`)}
       ${p(`이 사주가 오래 가는 일의 공통점은 '내가 없으면 안 되는 일'입니다. 남이 대신할 수 있는 일은 오래 해도 나의 것이 되지 않습니다.`)}
       ${box('10년 뒤의 나', `<p>이 사주는 한 우물을 파면 10년 뒤 그 우물이 재산이 됩니다. 지금 잘하는 것을 버리지 말고, 거기에 하나씩 얹으세요.</p>`, 'gold')}
@@ -1074,7 +1213,7 @@
     const spouse = a.r.input.gender === '남' ? (c('정재') + c('편재')) : (c('정관') + c('편관'));
     out.push(page(meta, ch, '애정과 결혼 — 가까운 사람에게 다정한가', `
       <h2 class="rpt-h2">4. 애정과 결혼</h2>
-      ${lead('애정은 배우자 자리(일지)와 배우자성(남자는 재성, 여자는 관성)으로 봅니다. 두 곳이 서로 다른 말을 할 때가 있어요.')}
+      ${lead(mb ? mb.loveLead : '애정은 배우자 자리(일지)와 배우자성(남자는 재성, 여자는 관성)으로 봅니다. 두 곳이 서로 다른 말을 할 때가 있어요.')}
       <div class="rpt-chips">${chip('일지 ' + esc(a.r.dayBranch))}${chip('배우자성 ' + spouse + '개')}${chip('도화 ' + ((a.r.sals.day && a.r.sals.day.special.includes('도화')) ? '있음' : '없음'))}</div>
       ${p(`배우자 자리인 일지는 <b>${esc(a.r.dayBranch)}(${esc(a.r.pillarDetails.day.branchKo)})</b>입니다. ${esc(branchLoveText(a.r.dayBranch))}`)}
       ${p(`배우자성은 <b>${spouse}개</b>입니다. ${spouse >= 2 ? '인연이 여러 번 스치거나, 한 사람과 오래 가더라도 관계 안에서 역할이 여러 번 바뀝니다. 서두르지 말고 오래 보는 쪽이 좋아요.' : spouse === 0 ? '배우자성이 원국에 없습니다. 인연이 늦거나, 스스로 만드는 쪽입니다. 소개와 모임보다 내 일을 하는 자리에서 자연스럽게 만나는 인연이 오래갑니다.' : '인연이 한 번에 또렷하게 오는 편입니다. 다만 그 한 사람에게 마음을 다 쓰다 보니, 상대가 지칠 수 있어요.'}`)}
@@ -1082,13 +1221,13 @@
     `, { ai: 'love' }));
 
     out.push(page(meta, ch, '인연을 오래 가게 하는 법', `
-      <h2 class="rpt-h2">다정함을 오래 쓰는 법</h2>
+      <h2 class="rpt-h2">${mb ? esc(mb.coupleTitle) : '다정함을 오래 쓰는 법'}</h2>
       ${p(`이 사주는 ${esc(T_.DM[a.r.dayStem].gift)}이 있어, 마음이 깊어지면 상대를 아주 잘 챙깁니다. 문제는 그 챙김이 상대에게는 부담이 될 때예요.`)}
       ${h3('다툴 때')}${p('상대를 바꾸려는 말 대신, 내가 느낀 것을 말하세요. "너는 왜 항상 그래" 대신 "그때 나는 서운했어"로 시작하면 싸움이 반으로 줄어듭니다.')}
-      ${h3('인연이 오는 자리')}${p(`${esc(T_.EL[a.dm.el].job)}처럼 내가 몰입하는 일을 할 때 인연이 옵니다. 억지로 만남을 늘리기보다, 내가 잘하는 자리에서 자연스럽게 만나세요.`)}
+      ${h3(mb ? esc(mb.coupleCueTitle) : '인연이 오는 자리')}${p(mb ? esc(mb.coupleCueText) : `${esc(T_.EL[a.dm.el].job)}처럼 내가 몰입하는 일을 할 때 인연이 옵니다. 억지로 만남을 늘리기보다, 내가 잘하는 자리에서 자연스럽게 만나세요.`)}
       ${p(`관계에서 이 사주가 가장 조심할 것은 '말하지 않고 기다리는 것'입니다. 상대는 눈치로 알 수 없고, 나는 알려 주지 않으면 서운함이 쌓입니다. 한 문장을 더 말하는 것이 이 사주의 사랑법입니다.`)}
-      ${p(`인연이 늦다고 조급해하지 마세요. 이 사주는 늦게 만난 사람과 오래 가는 쪽입니다.`)}
-      ${box('결혼을 생각한다면', `<p>${esc(marriageAdvice(a))}</p>`, 'gold')}
+      ${p(mb && (marital === 'married' || marital === 'widowed') ? `지금의 관계를 남과 비교하지 마세요. 두 사람만의 속도를 지키는 쪽이 오래 갑니다.` : `인연이 늦다고 조급해하지 마세요. 이 사주는 늦게 만난 사람과 오래 가는 쪽입니다.`)}
+      ${box(mb ? mb.loveBoxTitle : '결혼을 생각한다면', `<p>${esc(loveBoxText(a, marital))}</p>`, 'gold')}
     `));
 
     /* 5. 건강 */
@@ -1162,14 +1301,27 @@
       ${box('후배의 한 줄', '<p>가르치는 일이 곧 나를 크게 만드는 일입니다. 이 사주는 나눌수록 커집니다.</p>', 'gold')}
     `));
 
-    // 주제별 '자주 하는 질문'을 대표 장에 붙여 쪽을 채운다
+    // 주제별 '자주 하는 질문'을 대표 장에 붙여 쪽을 채운다 (더 맞춤 2칸을 고르면 그 상황에 맞는 질문으로)
     const faqKey = { personality: 'comprehensive', money: 'money', work: 'work', love: 'love', health: 'health', people: 'people' };
+    const bizFaq = [['내 사업을 더 키워도 될까요?', '잘되는 한 가지에 집중하고, 노는 자금은 따로 떼어 두세요. 이 사주는 쓰는 만큼 새는 구멍도 함께 커집니다.'], ['돈이 자꾸 새는데 이유를 모르겠어요.', '사람과 만드는 일에 쓰는 돈이 많습니다. 세 달만 큰 지출을 적으면 어디로 새는지 눈에 보입니다.']];
     out.forEach((pg) => {
-      if (pg.ai && TOPIC_FAQ[faqKey[pg.ai]]) {
-        pg.body += box('자주 하는 질문', TOPIC_FAQ[faqKey[pg.ai]].map(([q, ans]) => `<p><b>Q. ${esc(q)}</b><br />${esc(ans)}</p>`).join(''), 'gold');
-      }
+      const key = faqKey[pg.ai];
+      let faq = TOPIC_FAQ[key];
+      if (key === 'love' && mb) faq = mb.faq;
+      if (key === 'work' && jb) faq = jb.faq;
+      if (key === 'money' && jb && jobKind === 'selfemp') faq = bizFaq;
+      if (faq) pg.body += box('자주 하는 질문', faq.map(([q, ans]) => `<p><b>Q. ${esc(q)}</b><br />${esc(ans)}</p>`).join(''), 'gold');
     });
     return out;
+  }
+
+  /** 결혼·연애 상태에 따라 달라지는 '결혼을 생각한다면' 상자 글 */
+  function loveBoxText(a, marital) {
+    if (marital === 'married') return '배우자와 보내는 시간을 정해 두세요. 함께 해 본 적 없는 일을 하나 정해 해 보면 대화가 새로 생깁니다. 고마운 일은 그날 바로 말하고, 서운한 일은 하루를 넘기지 마세요.';
+    if (marital === 'dating') return '두 사람 모두 일정이 안정된 달에 결혼 이야기를 꺼내 보세요. 결정을 재촉하기보다 함께 정리할 것을 적어 보는 편이 오래 갑니다.';
+    if (marital === 'divorced') return '다시 인연을 열 때는 첫인상보다 세 번째 만남을 보세요. 지난 관계와 비교하지 않고, 지금의 사람을 새 눈으로 보는 쪽이 오래 갑니다.';
+    if (marital === 'widowed') return '새 인연은 서두르지 않아도 됩니다. 먼저 나를 지탱해 주는 사람과의 시간을 충분히 보내고, 그다음에 결정해도 늦지 않습니다.';
+    return marriageAdvice(a);
   }
 
   function branchLoveText(b) {
@@ -1225,8 +1377,8 @@
     const out = [];
     const ch = `제7장 ${T_.TOPIC[topic].name} 깊이 보기`;
     const c = tenGodCounts(a);
-    const pack = topicPack(a, topic, c);
-    pack.more = topicMore(a, topic, c);
+    const pack = topicPack(a, topic, c, meta);
+    pack.more = topicMore(a, topic, c, meta);
 
     out.push(page(meta, ch, `${T_.TOPIC[topic].name} — 이 사주의 결론`, `
       <h2 class="rpt-h2">${esc(T_.TOPIC[topic].icon)} ${esc(T_.TOPIC[topic].name)} — 결론부터</h2>
@@ -1258,7 +1410,7 @@
     return out;
   }
 
-  function topicPack(a, topic, c) {
+  function topicPack(a, topic, c, meta) {
     const T_ = T();
     const money = (c['정재'] || 0) + (c['편재'] || 0);
     const food = (c['식신'] || 0) + (c['상관'] || 0);
@@ -1266,6 +1418,8 @@
     const in_ = (c['편인'] || 0) + (c['정인'] || 0);
     const gwan = (c['편관'] || 0) + (c['정관'] || 0);
     const name = callName(a);
+    const mb = MARITAL_BRANCH[maritalOf(meta)] || null;
+    const jb = JOB_BRANCH[jobOf(meta)] || null;
     switch (topic) {
       case 'money':
         return {
@@ -1291,18 +1445,19 @@
         };
       case 'love':
         return {
-          lead: `${name}의 애정은 깊고 오래 가는 쪽입니다. 다만 마음을 표현하는 방식과 상대가 느끼는 방식이 달라, 다정함이 오해가 되는 자리가 있어요.`,
+          lead: mb ? mb.loveLead : `${name}의 애정은 깊고 오래 가는 쪽입니다. 다만 마음을 표현하는 방식과 상대가 느끼는 방식이 달라, 다정함이 오해가 되는 자리가 있어요.`,
           paras: [
             `일지가 ${esc(a.r.dayBranch)}입니다. ${esc(branchLoveText(a.r.dayBranch))}`,
             `배우자성은 ${a.r.input.gender === '남' ? '재성' : '관성'} ${a.r.input.gender === '남' ? money : gwan}개입니다. ${(a.r.input.gender === '남' ? money : gwan) >= 2 ? '인연이 여러 번 스치거나 관계 안에서 역할이 자주 바뀝니다. 오래 보는 쪽이 좋아요.' : '인연이 또렷하게 한 번 오는 편입니다. 그 한 사람에게 마음을 다 쓰다 상대가 지칠 수 있어요.'}`,
             `이 사주는 ${esc(T_.DM[a.r.dayStem].gift)}이 있어, 마음이 깊어지면 상대를 아주 잘 챙깁니다. 문제는 그 챙김이 부담이 될 때예요.`,
-            `올해는 ${a.seyun ? a.seyun.ganzhi : '-'}년입니다. ${a.seyun && ['정관', '정재'].includes(a.seyun.tenGodStem) ? '인연과 약속에 좋은 기운이 들어오는 해입니다. 만남을 피하지 마세요.' : '인연을 서두르기보다 내 일과 마음을 정리하는 해로 쓰면 좋습니다.'}`,
+            mb && maritalOf(meta) === 'married' ? `결혼 생활 안에서는 고마운 마음을 말로 꺼내는 쪽이 중요합니다. 서운함을 쌓기 전에 그날 짧게 말하세요.` : `올해는 ${a.seyun ? a.seyun.ganzhi : '-'}년입니다. ${a.seyun && ['정관', '정재'].includes(a.seyun.tenGodStem) ? '인연과 약속에 좋은 기운이 들어오는 해입니다. 만남을 피하지 마세요.' : '인연을 서두르기보다 내 일과 마음을 정리하는 해로 쓰면 좋습니다.'}`,
           ],
-          oneLine: '받는 사랑을 확인하려 애쓰기보다, 먼저 다정하게 말하는 쪽이 이 사주에 맞습니다.',
+          oneLine: mb && maritalOf(meta) === 'married' ? '배우자에게 고맙다고 말하는 쪽이 이 사주의 결혼 생활을 지키는 법입니다.' : '받는 사랑을 확인하려 애쓰기보다, 먼저 다정하게 말하는 쪽이 이 사주에 맞습니다.',
           actions: [
             { t: '느낀 것을 그날 말하기', b: '서운함을 쌓지 말고 "그때 나는 이렇게 느꼈어"로 그날 말하세요. 이 사주는 삼킨 말이 관계를 가장 많이 해칩니다.' },
             { t: '함께 있는 시간을 정해 두기', b: '말보다 시간이 관계를 만듭니다. 일주일에 한 번, 화면 없이 함께 있는 시간을 정하세요.' },
-            { t: '내 자리에서 인연 만나기', b: `${esc(T_.EL[a.dm.el].job)}처럼 몰입하는 일을 할 때 인연이 옵니다. 억지로 만남을 늘리지 마세요.` },
+            mb ? { t: mb.coupleCueTitle, b: mb.coupleCueText }
+              : { t: '내 자리에서 인연 만나기', b: `${esc(T_.EL[a.dm.el].job)}처럼 몰입하는 일을 할 때 인연이 옵니다. 억지로 만남을 늘리지 마세요.` },
           ],
           check: '세 달 뒤, 같은 일로 서운했던 횟수가 줄었는지 보세요. 관계의 온도는 사건이 아니라 반복으로 바뀝니다.',
           cautions: [
@@ -1311,6 +1466,28 @@
           ],
           cautionLine: '사랑은 확인하는 것이 아니라 매일 조금씩 쌓는 것입니다.',
         };
+      case 'reunion':
+        return {
+          lead: `${name}의 재회는 '다시 연락이 오는지'보다 '다시 이어졌을 때 같은 자리로 돌아가지 않는지'를 봅니다. 배우자성 ${a.r.input.gender === '남' ? money : gwan}개, 일지 ${esc(a.r.dayBranch)}, 그리고 지금의 세운·월운을 함께 봅니다.`,
+          paras: [
+            `재회를 볼 때 먼저 보는 것은 배우자성입니다. 이 사주는 ${a.r.input.gender === '남' ? '재성' : '관성'}이 ${a.r.input.gender === '남' ? money : gwan}개입니다. ${(a.r.input.gender === '남' ? money : gwan) >= 2 ? '인연이 여러 번 스치거나 관계 안에서 역할이 바뀌는 자리가 있습니다. 한 사람에게 마음을 다 주기 전에 오래 보는 쪽이 좋아요.' : (a.r.input.gender === '남' ? money : gwan) === 0 ? '배우자성이 원국에 겉으로 드러나 있지 않습니다. 그래도 인연이 없다는 뜻이 아니고, 내가 빛나는 자리에서 만나는 인연이 오래갑니다.' : '인연이 또렷하게 한 번 오는 편입니다. 다시 이어지기 전에 그 사람과의 자리를 한 번 더 확인해 보세요.'}`,
+            `마음 깊은 자리인 일지 ${esc(a.r.dayBranch)}는 ${esc(branchLoveText(a.r.dayBranch))}`,
+            `원국의 지지 관계는 ${['육합', '삼합', '방합', '충', '형', '파', '해', '원진'].filter((k) => (a.r.branchRelations || {})[k] && a.r.branchRelations[k].length).map((k) => `${k} ${a.r.branchRelations[k].join(', ')}`).join(' / ') || '두드러진 합·충이 없습니다'}. 끌어당기는 자리(합)와 부딪히는 자리(충)를 함께 보면 관계가 왜 그 자리에서 멈추는지 보입니다.`,
+            `올해는 ${a.seyun ? a.seyun.ganzhi : '-'}년으로 겉으로 '${esc(a.seyun ? a.seyun.tenGodStem : '-')}' 기운이 들어옵니다. ${esc(a.seyun ? MONTH_ADVICE[a.seyun.tenGodStem] : '')}입니다. 연락이 닿기 쉬운 달과 조심할 달을 아래에 적었어요.`,
+          ],
+          oneLine: '재회는 연락이 오는지보다, 다시 이어졌을 때 같은 자리로 돌아가지 않게 준비하는 쪽이 먼저입니다.',
+          actions: [
+            { t: '먼저 나를 정리하기', b: '그 사람을 기다리며 지샌 밤이 많다면, 잠과 밥 시간부터 정하세요. 내가 가라앉아야 하는 결정을 바로 할 수 있습니다.' },
+            { t: '연락이 닿기 쉬운 달에 한 번만 움직이기', b: `안정 지수가 높은 달을 골라 짧게 안부를 전해 보세요. 답이 없으면 더 보내지 않습니다.` },
+            { t: '다시 이어질 때 되풀이될 문제 적기', b: '헤어진 이유를 한 줄로 적어 보세요. 같은 자리로 돌아가지 않으려면 그 자리를 먼저 알아야 합니다.' },
+          ],
+          check: '세 달 뒤, 그 사람 생각에 쓰는 시간이 줄었는지 보세요. 줄었으면 마음이 정리되고 있다는 신호입니다.',
+          cautions: [
+            '상대의 마음을 사주로 단정할 수 없습니다. 재회는 연락보다 서로의 상황을 직접 확인하는 것이 먼저입니다.',
+            '지금 결혼 생활 중이라면, 지금 가족을 지키는 선이 먼저입니다. 밤에 내리는 관계 결정은 하루 미뤄 두세요.',
+          ],
+          cautionLine: '재회하고 싶은 마음보다, 다시 만났을 때 달라질 수 있는 내가 먼저입니다.',
+        };
       case 'work':
         return {
           lead: `${name}의 일은 '시키는 일'보다 '만들어 내는 일'에서 오래 갑니다. 지금 식상 ${food}개, 관성 ${gwan}개, 인성 ${in_}개가 그 답을 보여 줘요.`,
@@ -1318,13 +1495,13 @@
             `식상이 ${food}개입니다. ${food >= 2 ? '내가 만들어 내놓는 힘이 큽니다. 기획·제작·강의·콘텐츠처럼 결과물이 남는 일이 맞습니다.' : '만들어 내는 힘이 적어, 잘 만든 것을 운용하고 지키는 일이 편합니다.'}`,
             `관성이 ${gwan}개입니다. ${gwan >= 2 ? '책임과 계약을 다루는 힘이 있습니다. 조직 안에서 자리를 맡는 일이 오래 갑니다.' : '규칙이 많은 곳보다 자율성이 있는 곳이 맞습니다.'}`,
             `인성이 ${in_}개입니다. ${in_ >= 2 ? '배우고 자격을 쌓는 힘이 큽니다. 자격증과 전문 과정이 곧 연봉이 됩니다.' : '배움은 짧게, 실전에서 익히는 쪽이 효율적입니다.'}`,
-            `기본 적성은 ${esc(T_.EL[a.dm.el].job)}입니다. ${esc(T_.EL[a.dm.el].outer)}`,
+            jb && jobOf(meta) === 'selfemp' ? `지금 사업·프리랜서로 일하고 있습니다. 기본 적성은 ${esc(T_.EL[a.dm.el].job)}이고, ${esc(T_.EL[a.dm.el].outer)}` : `기본 적성은 ${esc(T_.EL[a.dm.el].job)}입니다. ${esc(T_.EL[a.dm.el].outer)}`,
           ],
           oneLine: food >= 2 ? '만들어서 보여 주는 일이 이 사주의 평생 직업입니다.' : '맡아서 지켜 내는 일이 오래 갑니다.',
           actions: [
             { t: '잘하는 것 하나를 이름 붙이기', b: '내가 남보다 덜 힘들게 잘하는 일을 하나 적어 보세요. 그것이 직업의 씨앗입니다.' },
             { t: '일주일에 한 번 결과물 내놓기', b: '글·영상·상담·작품 무엇이든 좋습니다. 내놓은 것이 쌓이면 그것이 경력이 됩니다.' },
-            { t: '이직은 세운을 보고', b: `올해는 ${a.seyun ? a.seyun.tenGodStem : '-'}의 기운입니다. 준비는 지금, 결정은 서두르지 마세요.` },
+            jb ? jb.workAction(a) : { t: '이직은 세운을 보고', b: `올해는 ${a.seyun ? a.seyun.tenGodStem : '-'}의 기운입니다. 준비는 지금, 결정은 서두르지 마세요.` },
           ],
           check: '세 달 뒤, 내가 만든 결과물이 몇 개 남았는지 세어 보세요. 개수가 곧 실력입니다.',
           cautions: [
@@ -1403,7 +1580,7 @@
   }
 
   /** 주제별로 한두 문단 더 (계산값을 이용해 그 사람만의 문장으로) */
-  function topicMore(a, topic, c) {
+  function topicMore(a, topic, c, meta) {
     const money = (c['정재'] || 0) + (c['편재'] || 0);
     const food = (c['식신'] || 0) + (c['상관'] || 0);
     const big = (c['비견'] || 0) + (c['겁재'] || 0);
@@ -1416,6 +1593,7 @@
     const extra = {
       money: [`재성 ${money} · 식상 ${food} · 비겁 ${big}의 조합은 '만들어서 팔고, 사람과 나누는' 구조입니다. 이 구조를 바꾸려 애쓰기보다 이 구조를 정확히 쓰는 편이 돈이 됩니다.`],
       love: [`배우자성 ${a.r.input.gender === '남' ? money : gwan}개와 일지 ${a.r.dayBranch}의 조합은 '깊게 가지만 표현이 늦는' 사랑입니다. 표현을 조금 앞당기면 관계의 온도가 달라집니다.`],
+      reunion: [`연락이 닿기 쉬운 달은 안정 지수가 높은 달입니다. 지금 흐름을 달마다 나눠 보고, 한 번만 움직여 보세요.`],
       work: [`식상 ${food} · 관성 ${gwan} · 인성 ${in_}의 조합은 '만들고, 맡고, 배우는' 세 가지가 겹치는 자리에서 가장 강합니다. 셋 중 둘만 있는 일은 오래 하기 어렵습니다.`],
       health: [`많은 기운 ${a.strong.map((e) => T().EL[e].name).join('·')}은 쓰면 좋지만 넘치면 몸이 먼저 반응합니다. 그 기운을 쓰는 날은 다음 날을 비워 두세요.`],
       people: [`비겁 ${big} · 인성 ${in_}의 조합은 '사람에게 배우고 사람에게 나누는' 관계입니다. 혼자 잘하는 것보다 함께 잘하는 쪽이 이 사주에 맞습니다.`],
@@ -1661,14 +1839,527 @@
     return out;
   }
 
+  /* ────────────────────────── 제11장 향후 5년 흐름 (v2.3.34 · 책처럼 90쪽) ────────────────────────── */
+  /** 기준 연도부터 5년(기준 연도 ~ +4년)의 세운 목록 — 만세력 계산값 그대로 */
+  function fiveYears(a, meta) {
+    const sy = a.r.seyun || [];
+    const base = meta.year || a.r.currentYear || (a.seyun && a.seyun.year) || new Date().getFullYear();
+    const out = [];
+    for (let i = 0; i < 5; i++) {
+      const x = sy.find((s) => s.year === base + i);
+      if (x) out.push(x);
+    }
+    return out;
+  }
+
+  /** 그 해 지지가 원국 지지와 만나는 자리 — 육합·충·원진 등을 한 줄로 */
+  function yearMeetText(a, branch) {
+    const S_ = S();
+    if (!S_ || !S_.branchRel) return '원국과 두드러진 합·충 없음';
+    const keys = ['year', 'month', 'day', 'hour'].filter((k) => a.r.pillars[k]);
+    const label = { year: '연지', month: '월지', day: '일지', hour: '시지' };
+    const out = [];
+    for (const k of keys) {
+      const pd = a.r.pillarDetails[k];
+      const rel = S_.branchRel(branch, pd.branch);
+      if (!rel || rel.kind === 'none') continue;
+      out.push(`${label[k]} ${pd.branch}(${pd.branchKo}) ${rel.hard}`);
+    }
+    return out.length ? out.join(' · ') : '원국과 두드러진 합·충 없음';
+  }
+
+  function fiveYearAdvice(years) {
+    if (!years.length) return '세운을 계산하지 못했습니다.';
+    const score = { 정관: 2, 정재: 2, 정인: 2, 식신: 2, 편재: 1, 편인: 1, 비견: 0, 겁재: -1, 상관: -1, 편관: -2 };
+    const sorted = years.slice().sort((p, q) => (score[q.tenGodStem] || 0) - (score[p.tenGodStem] || 0));
+    const good = sorted[0], care = sorted[sorted.length - 1];
+    return `${good.year}년(${good.tenGodStem})은 비교적 순하게 흐르는 해라 큰 결정과 시작을 두기 좋습니다. ${care.year}년(${care.tenGodStem})은 숙제가 오는 해라 몸과 약속을 미리 챙기세요. 나머지 해는 그 사이에서 준비와 결실을 나눠 쓰면 됩니다.`;
+  }
+
+  function chapter11(a, meta) {
+    const T_ = T();
+    const out = [];
+    const ch = '제11장 향후 5년 흐름';
+    const years = fiveYears(a, meta);
+    const baseY = years.length ? years[0].year : (meta.year || a.r.currentYear);
+    const endY = baseY + 4;
+    const rows = years.map((x) => [
+      `${x.year}년`,
+      { html: `<b>${esc(x.ganzhi)}</b>` },
+      `${x.tenGodStem} / ${x.tenGodBranch}`,
+      x.stage12,
+      yearMeetText(a, x.branch),
+      MONTH_ADVICE[x.tenGodStem] || '',
+    ]);
+    out.push(page(meta, ch, `${baseY}~${endY}년 — 5년 한눈에`, `
+      <h2 class="rpt-h2">앞으로 5년 — ${baseY}~${endY}년</h2>
+      ${lead(`${esc(callName(a))}의 기준 연도 ${baseY}년부터 ${endY}년까지 다섯 해의 간지와 십신, 원국과 부딪히고 붙는 자리를 한 표에 놓았습니다.`)}
+      ${table(['해', '간지', '겉 십성 / 속 십성', '운성', '원국과 만나는 자리', '이 해의 한 줄'], rows, 'rpt-five-table')}
+      ${p('표의 십성은 그해 천간과 지지가 일간에게 어떤 기운으로 들어오는지를 뜻합니다. 원국과 만나는 자리는 그해 지지가 내 연·월·일·시 지지와 육합·충·원진 등으로 이어지는지 적은 것입니다.')}
+      ${p('다섯 해를 나란히 놓고 보면 어느 해에 밀고 어느 해에 정리할지 순서가 보입니다. 기운이 순한 해가 이어지면 그 사이에 밑천을 쌓고, 숙제가 오는 해에는 몸과 약속을 먼저 살피세요.')}
+      ${box('5년을 읽는 순서', `<p>${esc(fiveYearAdvice(years))}</p>`, 'gold')}
+    `));
+
+    years.forEach((x) => {
+      const rel = yearMeetText(a, x.branch);
+      const age = a.r.solar ? x.year - a.r.solar.year : '';
+      out.push(page(meta, ch, `${x.year}년 — ${x.ganzhi} · ${x.tenGodStem}`, `
+        <h2 class="rpt-h2">${x.year}년 · ${esc(x.ganzhi)}</h2>
+        <div class="rpt-chips">${age !== '' ? chip('그해 ' + age + '세') : ''}${chip('겉 ' + esc(x.tenGodStem))}${chip('속 ' + esc(x.tenGodBranch))}${chip('운성 ' + esc(x.stage12))}</div>
+        ${p(`이 해의 겉 기운은 <b>${esc(x.tenGodStem)}</b>, 속 기운은 <b>${esc(x.tenGodBranch)}</b>입니다. ${esc(YEAR_FLOW_TXT[x.tenGodStem] || '새 기운을 살피는 해입니다.')}`)}
+        ${p(`속으로 흐르는 <b>${esc(x.tenGodBranch)}</b>은(는) '${esc(T_.TEN_GOD[x.tenGodBranch].one)}'의 결입니다. 겉과 속이 다르면 마음이 분주해지니, 결정은 하루를 두고 다시 보세요.`)}
+        ${p(`운성은 <b>${esc(x.stage12)}</b> — ${esc(YEAR_STAGE_SHORT[x.stage12] || '기운이 바뀌는 때')}에 해당합니다.`)}
+        ${h3('원국과 만나는 자리')}${p(`${esc(rel)}.`)}
+        ${h3('이 해에 할 일')}${p(`${esc(MONTH_ADVICE[x.tenGodStem] || '')}입니다. ${esc(PLAN_ACT[x.tenGodStem].work)}`)}
+        ${h3('이 해에 조심할 것')}${p(`${esc(MONTH_CAUTION[x.tenGodStem] || '')}`)}
+        ${box('이 해의 한 줄', `<p>${x.year}년 — ${esc(PLAN_ACT[x.tenGodStem].money)}</p>`, 'accent')}
+      `));
+    });
+    return out;
+  }
+
+  /** 5년 흐름 해별 상세 문구 — 기존 장과 겹치지 않는 새 문장 (v2.3.34) */
+  const YEAR_FLOW_TXT = {
+    비견: '내 힘으로 서고 내 사람과 역할을 나누는 해가 됩니다. 내 일을 먼저 정하고, 남의 부탁은 하루 미뤄 보고 답하세요.',
+    겁재: '사람과 겹치며 몫을 나누는 일이 생기는 해입니다. 돈이 오가는 자리는 규칙을 먼저 글로 남기세요.',
+    식신: '만들어 내는 손이 가벼워지는 해입니다. 잘하는 것 하나를 골라 꾸준히 밖으로 꺼내 보세요.',
+    상관: '말과 표현이 살아나 이름이 드러나는 해입니다. 대신 말이 앞서지 않도록 한 박자 쉬어 말하세요.',
+    편재: '기회가 여기저기서 들어오는 해입니다. 들어온 돈의 절반은 손대지 않는 통에 먼저 넣고 움직이세요.',
+    정재: '한 만큼 쌓이는 결실의 해입니다. 매달 같은 날 같은 금액을 넣는 구조를 만드세요.',
+    편관: '어려운 숙제가 주어지는 해입니다. 잠과 밥 시간을 먼저 지키고, 무리한 약속은 줄여 나가세요.',
+    정관: '맡은 자리와 약속이 늘어나는 해입니다. 계약과 자격은 글로 남기면 오래 갑니다.',
+    편인: '혼자 깊이 파고드는 해입니다. 자격·연구·정리에 시간을 쓰고, 밤의 결론은 하루 미루세요.',
+    정인: '배움과 도움이 들어오는 해입니다. 스승과 문서를 가까이 하고, 배운 것을 바로 써 보세요.',
+  };
+  const YEAR_STAGE_SHORT = {
+    장생: '싹이 돋는 때', 목욕: '새 옷을 갈아입는 때', 관대: '옷을 갖춰 입고 나서는 때', 건록: '제 힘으로 서는 때',
+    제왕: '기운이 가장 높은 때', 쇠: '해가 기우는 때', 병: '힘을 아껴야 하는 때', 사: '정리하고 매듭짓는 때',
+    묘: '모아 간직하는 때', 절: '끊고 새로 잇는 때', 태: '씨앗이 생기는 때', 양: '품 안에서 자라는 때',
+  };
+
+  /* ────────────────────────── 제12장 시간대·계절·일하는 환경 지도 ────────────────────────── */
+  function yongElements(a) {
+    const ys = (a.r.advanced && a.r.advanced.yongsin) || [];
+    const els = ys.map((s) => STEM_EL[s]).filter(Boolean);
+    return els.length ? els : [(a.missing[0] || a.weak[0] || a.dm.el)];
+  }
+
+  function chapter12(a, meta) {
+    const T_ = T();
+    const out = [];
+    const ch = '제12장 시간대·계절·일하는 환경 지도';
+    const ysEls = yongElements(a);
+    const me = a.dm.el;
+    const helpEl = MAKES_ME[me];
+    const strongEls = a.strong || [];
+    const hourLabel = (el) => (ysEls.includes(el) ? '나에게 반가운 때(용신)'
+      : el === me ? '내 기운이 도는 때'
+      : el === helpEl ? '나를 돕는 때'
+      : strongEls.includes(el) ? '기운이 넘치는 때 — 덜어 내기'
+      : el === CONTROLS_ME[me] ? '나를 조이는 때 — 무리하지 않기'
+      : '무난한 때');
+
+    const hourRows = T_.HOURS.map((h) => [h.name, h.range, `${T_.EL[h.el].name}(${h.el})`, hourLabel(h.el)]);
+    const goodHours = T_.HOURS.filter((h) => ysEls.includes(h.el) || h.el === helpEl || h.el === me);
+    const careHours = T_.HOURS.filter((h) => strongEls.includes(h.el) || h.el === CONTROLS_ME[me]);
+    const fmtHours = (list) => (list.length ? list.map((h) => `${h.name}(${h.range})`).join(' · ') : '두드러진 시간대 없음');
+    const c = tenGodCounts(a);
+    const big = (c['비견'] || 0) + (c['겁재'] || 0);
+    const food = (c['식신'] || 0) + (c['상관'] || 0);
+    const gwan = (c['편관'] || 0) + (c['정관'] || 0);
+    const styleId = big >= 2 ? 'team' : food >= 2 ? 'mix' : 'alone';
+    const ws = T_.WORK_STYLE[styleId];
+
+    out.push(page(meta, ch, '하루 시간대 지도 — 내 기운이 도는 때', `
+      <h2 class="rpt-h2">하루 시간대 지도</h2>
+      ${lead('하루 열두 시진을 오행으로 나누었습니다. 나에게 반가운 기운이 도는 시간대에는 중요한 일을, 넘치는 기운이 도는 시간대에는 확인과 정리를 두세요.')}
+      ${table(['시진', '시간', '오행', '나에게'], hourRows, 'rpt-hour-table')}
+      ${p(`가장 먼저 쓸 기운은 <b>${esc(ysEls.map((e) => T_.EL[e].name).join('·'))}</b>이고, 내 일간의 기운은 <b>${esc(T_.EL[me].name)}</b>입니다. 십신으로는 식상 ${food}개, 관성 ${gwan}개, 비겁 ${big}개입니다.`)}
+      ${box('힘을 내기 좋은 시간대', `<p>${esc(fmtHours(goodHours))}</p><p>이 시간대에 집중이 필요한 일과 중요한 약속을 두세요.</p>`, 'accent')}
+      ${box('쉬어 가야 할 시간대', `<p>${esc(fmtHours(careHours))}</p><p>이 시간대에는 무리한 결정과 큰 지출을 피하고, 확인과 정리에 시간을 쓰세요.</p>`, 'gold')}
+    `));
+
+    const hasIn = (els) => els.some((e) => goodHours.some((h) => h.el === e));
+    const morningEls = ['목', '토'];
+    const noonEls = ['화', '토'];
+    const eveEls = ['금', '수'];
+    out.push(page(meta, ch, '하루 세 때 — 아침·낮·저녁 사용법', `
+      <h2 class="rpt-h2">아침 · 낮 · 저녁 사용법</h2>
+      ${p(`같은 일도 어느 시간에 하느냐에 따라 힘이 덜 들고 더 듭니다. ${esc(callName(a))}의 하루를 세 때로 나눠 배치해 봅니다.`)}
+      ${h3('아침 (05:00~09:00) — 묘시·진시')}${p(hasIn(morningEls) ? '아침에 나를 돕는 기운이 도는 사주입니다. 어려운 일과 배움, 새 계획을 아침에 먼저 두세요.' : '아침에는 몸을 깨우는 데 시간이 걸리는 편입니다. 일어나면 물 한 잔과 짧은 산책으로 시작하고, 어려운 일은 조금 이따 두세요.')}
+      ${h3('낮 (09:00~15:00) — 사시·오시·미시')}${p(hasIn(noonEls) ? '낮 시간대에 힘이 가장 잘 오릅니다. 사람을 만나고, 발표하고, 결정하는 일을 이 시간에 두세요.' : '낮에는 열이 오르기 쉬우니 서두르지 마세요. 중요한 말은 한 박자 쉬어 하고, 결정은 오후 늦게 다시 보세요.')}
+      ${h3('저녁·밤 (17:00~01:00) — 유시·술시·해시·자시')}${p(hasIn(eveEls) ? '저녁에 머리가 맑아지는 사주입니다. 정리·공부·글쓰기처럼 혼자 깊이 하는 일을 저녁에 두세요.' : '밤이 깊어지면 생각이 많아지는 편입니다. 잠들기 전에는 화면을 끄고, 고민은 종이에 적어 두고 자리에 드세요.')}
+      ${box('하루의 배치', `<p>${esc(T_.EL[ysEls[0]].act.split(',')[0].trim())}을 좋은 시간대에 두고, 넘치는 기운(${esc(strongEls.map((e) => T_.EL[e].name).join('·') || T_.EL[me].name)}의 시간대)에는 확인과 정리만 하세요.</p>`, 'accent')}
+    `));
+
+    const seasonRows = T_.ELEMENTS.map((e) => {
+      const s = T_.SEASON[e];
+      return [T_.EL[e].name, s.season, s.months, s.when, s.habit];
+    });
+    const mate = ysEls.map((e) => `${T_.EL[e].name}의 계절(${T_.SEASON[e].season}, ${T_.SEASON[e].months})`).join(' · ');
+    out.push(page(meta, ch, '사계절 리듬 — 어느 계절에 밀고 어느 계절에 쉬나', `
+      <h2 class="rpt-h2">사계절 리듬</h2>
+      ${lead('해마다 같은 계절이 돌아옵니다. 나에게 반가운 기운의 계절에는 밀고, 넘치는 기운의 계절에는 속도를 낮추는 것이 사주를 쓰는 방법입니다.')}
+      ${table(['오행', '계절', '달', '그 계절에 하는 일', '생활 습관'], seasonRows, 'rpt-season-table')}
+      ${p(`이 사주에게 힘을 주는 계절은 <b>${esc(mate)}</b>입니다. 이때 새 일을 시작하고 중요한 약속을 두세요.`)}
+      ${p(`기운이 넘치는 <b>${esc(strongEls.map((e) => T_.EL[e].name).join('·') || T_.EL[me].name)}</b>의 계절에는 쉬지 않고 밀어붙이기 쉬우니, 일정의 절반만 남기고 잠과 식사 시간을 먼저 지키세요.`)}
+      ${box('계절의 한 줄', `<p>계절이 바뀌는 절입 무렵에는 몸도 마음도 예민해집니다. 그 며칠은 큰 결정을 미루고 몸을 먼저 챙기세요.</p>`, 'gold')}
+    `));
+
+    const styleRows = ['alone', 'team', 'mix'].map((id) => [
+      T_.WORK_STYLE[id].title, T_.WORK_STYLE[id].fit, id === styleId ? { html: '<b>나에게 맞음</b>' } : '',
+    ]);
+    out.push(page(meta, ch, '혼자 vs 함께 — 일하는 환경 지도', `
+      <h2 class="rpt-h2">일하는 환경 지도</h2>
+      ${lead('같은 능력도 어떤 환경에 두느냐에 따라 두 배가 되기도, 반으로 줄기도 합니다. 십신의 분포로 이 사주에 맞는 환경을 골라 봅니다.')}
+      ${table(['환경', '어울리는 일', '나에게'], styleRows, 'rpt-style-table')}
+      ${p(`비겁 ${big}개, 식상 ${food}개, 관성 ${gwan}개를 보면 이 사주는 <b>${esc(ws.title)}</b>입니다. ${esc(ws.text)}`)}
+      ${p(`공간을 고를 때는 ${esc(T_.EL[ysEls[0]].dir)} 쪽에 자리를 두고 ${esc(T_.EL[ysEls[0]].color)} 소품을 하나 두세요. 책상은 벽을 등지고, 화면과 눈 사이에 창이 오지 않게 하면 집중이 오래갑니다.`)}
+      ${box('일하는 자리의 한 줄', `<p>${esc(ws.fit)}이 이 사주에 맞는 자리입니다. 좋은 시간대(${esc(fmtHours(goodHours).split(' · ').slice(0, 2).join(' · '))})에 집중 일을 배치하세요.</p>`, 'accent')}
+    `));
+
+    return out;
+  }
+
+  /* ────────────────────────── 제13장 현실 선택 타이밍 가이드 ────────────────────────── */
+  function timingFor(a, item, picks) {
+    const sc = picks.sc;
+    const goodTen = item.good.filter((k) => !['충', '원진'].includes(k));
+    const badTen = item.bad.filter((k) => !['충', '원진'].includes(k));
+    const wantChung = item.good.includes('충');
+    const avoidChung = item.bad.includes('충');
+    const avoidWon = item.bad.includes('원진');
+    const cares = (x) => ((x.sig.factors && x.sig.factors.care) || []).join(' ');
+    const good = sc.filter((x) => goodTen.includes(x.m.tenGodStem) || (wantChung && cares(x).includes('충')))
+      .sort((p, q) => (q.sig.stance - q.sig.alert) - (p.sig.stance - p.sig.alert));
+    const bad = sc.filter((x) => badTen.includes(x.m.tenGodStem) || (avoidChung && cares(x).includes('충')) || (avoidWon && cares(x).includes('원진')))
+      .sort((p, q) => q.sig.alert - p.sig.alert);
+    const labels = (arr, fallback) => (arr.length ? arr : fallback).slice(0, 2).map((x) => x.m.label).join(' · ');
+    return { move: labels(good, picks.bestList), hold: labels(bad, picks.careList) };
+  }
+
+  function timingTitle(item, jobKind, marital) {
+    if (item.key === 'job') {
+      return { selfemp: '일터 확장 · 방향 전환', homemaker: '다시 일 시작', student: '진로 · 첫 일자리', jobseeker: '구직 · 새 자리', retired: '은퇴 후 활동' }[jobKind] || item.title;
+    }
+    if (item.key === 'start') return jobKind === 'selfemp' ? '새 사업 · 새 갈래' : item.title;
+    if (item.key === 'relation') {
+      if (marital === 'married') return '가족 · 부부 사이의 결정';
+      if (marital === 'dating') return '관계 결정 · 고백 · 선';
+    }
+    return item.title;
+  }
+
+  function timingBlock(a, item, picks, jobKind, marital) {
+    const t = timingFor(a, item, picks);
+    return `${h3(timingTitle(item, jobKind, marital))}${p(`<b>움직일 때</b> — ${esc(t.move)}`)}${p(`<b>멈출 때</b> — ${esc(t.hold)}`)}${p(esc(item.tip))}`;
+  }
+
+  function chapter13(a, meta) {
+    const T_ = T();
+    const out = [];
+    const ch = '제13장 현실 선택 타이밍 가이드';
+    const picks = monthPicks(a);
+    const year = meta.year || a.r.currentYear;
+    const sy = a.seyun;
+    const jobKind = jobOf(meta);
+    const marital = maritalOf(meta);
+    const du = a.r.daeun.current;
+    const byKey = {};
+    TIMING_ITEMS.forEach((it) => { byKey[it.key] = it; });
+    const summaryRows = TIMING_ITEMS.map((it) => {
+      const t = timingFor(a, it, picks);
+      return [timingTitle(it, jobKind, marital), t.move, t.hold];
+    });
+
+    out.push(page(meta, ch, '선택의 기본 원칙 — 움직일 때와 멈출 때', `
+      <h2 class="rpt-h2">선택의 기본 원칙</h2>
+      ${lead('결정의 때는 마음이 아니라 달력을 보고 고릅니다. 이 장은 앞으로 12달의 안정·대비 지수와 십신을 달아 여섯 가지 현실 선택의 때를 정리한 것입니다.')}
+      ${p(`${year}년은 <b>${esc(sy ? sy.ganzhi : '-')}</b>년이고, 지금은 ${du ? `<b>${du.startAge}~${du.endAge}세 ${esc(du.ganzhi)} 대운</b>` : '대운이 바뀌는 문턱'}에 있습니다.`)}
+      ${table(['지수', '무엇을 보는가', '쓰는 법'], [
+        ['안정 지수', '그달의 십신·용신·합이 도는지', '높으면 약속·계약·시작'],
+        ['대비 지수', '편관·겁재·상관과 충·원진이 오는지', '높으면 확인·정리·보류'],
+      ], 'rpt-timing-table')}
+      ${p(`이 사주에서 앞으로 12달 가운데 안정 지수가 가장 높은 달은 <b>${esc(picks.best)}</b>이고, 대비 지수가 가장 높은 달은 <b>${esc(picks.care)}</b>입니다.`)}
+      ${h3('세 가지 원칙')}
+      ${p('① 큰 결정은 안정 지수가 높은 달에, 확인과 정리는 대비 지수가 높은 달에 두세요. ② 같은 결정을 두 번에 나눠 하세요 — 알아보는 달과 서명하는 달을 나누면 실수가 줄어듭니다. ③ 밤에 내린 결정은 하루 미뤄 다시 보세요.')}
+      ${box('이 장을 쓰는 법', '<p>아래 여섯 가지 가운데 지금 고민하는 것 하나만 골라, 그 항목의 달을 달력에 표시해 두세요. 나머지는 필요할 때 펼쳐 보면 됩니다.</p>', 'gold')}
+    `));
+
+    out.push(page(meta, ch, '이직 · 창업 — 일의 갈림길', `
+      <h2 class="rpt-h2">일의 갈림길</h2>
+      ${lead('일을 바꾸거나 새로 시작하는 결정은 준비와 실행을 나눠 두는 편이 안전합니다.')}
+      ${timingBlock(a, byKey.job, picks, jobKind, marital)}
+      ${timingBlock(a, byKey.start, picks, jobKind, marital)}
+      ${p('준비는 대비 지수가 높은 달에, 실행은 안정 지수가 높은 달에 두세요. 서류와 실력을 먼저 만들고, 결정은 서두르지 마세요.')}
+      ${box('일의 결정 한 줄', `<p>일을 바꿀 때는 '지금이 싫은가'보다 '다음에 무엇을 할지 정해졌는가'를 먼저 보세요.</p>`, 'accent')}
+    `));
+
+    out.push(page(meta, ch, '이사 · 계약 — 자리와 약속', `
+      <h2 class="rpt-h2">자리와 약속</h2>
+      ${lead('집을 옮기는 일과 계약서에 이름을 쓰는 일은 나누어 보세요.')}
+      ${timingBlock(a, byKey.move, picks, jobKind, marital)}
+      ${timingBlock(a, byKey.contract, picks, jobKind, marital)}
+      ${p('이사는 알아보는 달과 계약하는 달을 나누고, 계약서의 날짜·금액·해지 조건은 두 번 확인하세요.')}
+      ${box('자리와 약속 한 줄', `<p>말로 정한 것은 글로 남기세요. 서명 전날 하루 시간을 두고 다시 읽는 것만으로도 절반의 실수가 줄어듭니다.</p>`, 'gold')}
+    `));
+
+    out.push(page(meta, ch, '큰 지출 · 관계 결정 — 돈과 마음', `
+      <h2 class="rpt-h2">돈과 마음</h2>
+      ${lead('돈이 크게 움직이는 달과 마음이 크게 움직이는 달은 다릅니다. 둘을 한 표에 놓고 보세요.')}
+      ${timingBlock(a, byKey.spend, picks, jobKind, marital)}
+      ${timingBlock(a, byKey.relation, picks, jobKind, marital)}
+      ${h3('여섯 가지 선택 달력')}
+      ${table(['무엇을 정할까', '움직일 달', '멈출 달'], summaryRows, 'rpt-timing-summary')}
+      ${box('마지막 한 줄', `<p>${esc(callName(a))}의 재물·관계 결정은 사람과 정이 앞서는 자리에서 흔들리기 쉽습니다. 큰 지출과 큰 약속은 하루를 두고 다시 보세요.</p>`, 'accent')}
+    `));
+
+    return out;
+  }
+
+  /* ────────────────────────── 제14장 12개월 상세 실행 플래너 ────────────────────────── */
+  function plannerCard(a, m) {
+    const sig = monthGauge(a, m);
+    const act = PLAN_ACT[m.stemTenGod] || PLAN_ACT['비견'];
+    const tag = (sig.tags || []).slice(0, 3).map((t) => `#${t}`).join(' ');
+    return `<div class="rpt-plan-card">
+      <div class="rpt-plan-head"><b>${esc(m.label)}</b><span class="rpt-plan-gz">${esc(m.ganzhi)}</span><span class="rpt-sub">${esc(m.stemTenGod)} · ${esc(m.stage12)}</span><span class="rpt-month-level">${esc(sig.level)}</span></div>
+      <p class="rpt-plan-key"><b>이달의 키워드</b> ${esc(tag)} — 안정 ${sig.stance} · 대비 ${sig.alert}</p>
+      <ul class="rpt-plan-list">
+        <li><span class="rpt-plan-t">일</span>☐ ${esc(act.work)}</li>
+        <li><span class="rpt-plan-t">재물</span>☐ ${esc(act.money)}</li>
+        <li><span class="rpt-plan-t">관계</span>☐ ${esc(act.people)}</li>
+      </ul>
+      <div class="rpt-plan-note"><span>이달에 바꾼 것 한 줄</span><span class="rpt-write-line"></span></div>
+      <div class="rpt-plan-note"><span>다음 달에 이어 갈 것</span><span class="rpt-write-line"></span></div>
+    </div>`;
+  }
+
+  function chapter14(a, meta) {
+    const T_ = T();
+    const out = [];
+    const ch = '제14장 12개월 상세 실행 플래너';
+    const months = a.months || [];
+    for (let i = 0; i < months.length; i += 2) {
+      const part = months.slice(i, i + 2);
+      out.push(page(meta, ch, `실행 플래너 — ${part.map((m) => `${m.month}월`).join(' · ')}`, `
+        <h2 class="rpt-h2">실행 플래너 · ${part.map((m) => esc(m.label)).join(' / ')}</h2>
+        ${lead('두 달씩 펼쳐 놓고, 이달에 먼저 할 일만 골라 체크하세요. 맨 아래 한 줄 기록 칸에는 그달에 바꾼 것 하나를 직접 적어 두세요.')}
+        ${part.map((m) => plannerCard(a, m)).join('')}
+      `));
+    }
+    return out;
+  }
+
+  /* ────────────────────────── 부록 확장 — 나의 상담 메모 · 핵심 Q&A 기록장 ────────────────────────── */
+  function appendixExtra(a, meta) {
+    const T_ = T();
+    const out = [];
+    const ch = '부록 · 나의 상담 메모와 Q&A 기록장';
+    const line = '<span class="rpt-write-line"></span>';
+    out.push(page(meta, ch, '나의 상담 메모 — 기억해 둘 것', `
+      <h2 class="rpt-h2">나의 상담 메모</h2>
+      ${lead('이 분석지를 읽고 나서 가슴에 남은 문장, 상담 때 물어볼 것, 나중에 확인할 것을 직접 적어 두는 자리입니다.')}
+      <div class="rpt-memo">
+        <div class="rpt-memo-row"><span class="rpt-memo-t">가슴에 남은 문장</span>${line}${line}</div>
+        <div class="rpt-memo-row"><span class="rpt-memo-t">상담 때 물어볼 것</span>${line}${line}</div>
+        <div class="rpt-memo-row"><span class="rpt-memo-t">나중에 확인할 것</span>${line}${line}</div>
+        <div class="rpt-memo-row"><span class="rpt-memo-t">오늘부터 바꿀 습관 하나</span>${line}${line}</div>
+        <div class="rpt-memo-row"><span class="rpt-memo-t">세 달 뒤 나에게</span>${line}${line}</div>
+      </div>
+      ${box('적는 방법', '<p>짧게 한 줄씩 적어도 됩니다. 다 적지 못했으면 가장 마음에 걸리는 칸 하나만 먼저 채우세요. 세 달 뒤에 펼쳐 다시 읽어 보세요.</p>', 'gold')}
+    `));
+
+    const qs = [
+      '지금 나에게 가장 필요한 것은 무엇인가요?',
+      '이 분석지에서 다시 읽고 싶은 문장은 어디인가요?',
+      '올해 꼭 해 보고 싶은 일 하나는 무엇인가요?',
+      '내가 가장 먼저 바꿀 습관은 무엇인가요?',
+      '내 편 세 사람은 누구인가요?',
+    ];
+    out.push(page(meta, ch, '핵심 Q&A 기록장 — 다음 해에 다시 보기', `
+      <h2 class="rpt-h2">핵심 Q&A 기록장</h2>
+      ${lead('다음 해 같은 날 다시 펼쳐 보려고 남기는 다섯 가지 질문입니다. 답은 한 줄이면 충분합니다.')}
+      <div class="rpt-qa">
+        ${qs.map((q, i) => `<div class="rpt-qa-row"><div class="rpt-qa-q"><b>Q${i + 1}.</b> ${esc(q)}</div><div class="rpt-qa-a">${line}${line}</div></div>`).join('')}
+      </div>
+      ${box('다음 해 같은 날 다시 보기', `<p>다시 볼 날짜: ________년 ________월 ________일</p><p>그날 이 분석지와 이 기록을 함께 펼쳐, 적어 둔 답이 지금도 맞는지 확인해 보세요. 맞으면 그것이 이 사주의 핵심입니다.</p>`, 'accent')}
+    `));
+    return out;
+  }
+
+  /* ────────────────────────── 고민 한 가지 — 짧은 단품 리포트 (v2.3.34) ────────────────────────── */
+  /** 질문 글에서 주제를 고른다 — 재회·일·돈·애정·건강·사람 순 */
+  function detectConcernTopic(text) {
+    const t = String(text || '');
+    if (/재회|다시\s*만나|전남친|전여친|전\s*남|전\s*여|다시\s*연락|이별|헤어|연락이\s*올|연락\s*올까/.test(t)) return 'reunion';
+    if (/이직|직장|일자리|취업|직업|퇴사|회사|커리어|사업|창업|일을/.test(t)) return 'work';
+    if (/돈|재물|재테크|투자|월급|수입|지출|대출|빚|사업운/.test(t)) return 'money';
+    if (/연애|결혼|인연|배우자|애인|썸|고백|부부/.test(t)) return 'love';
+    if (/건강|몸|병원|잠|수면|피로|아프/.test(t)) return 'health';
+    if (/관계|친구|가족|사람|동료|상사|부모|자녀/.test(t)) return 'people';
+    return 'comprehensive';
+  }
+
+  function buildSingleReport(analyses, options) {
+    const opts = Object.assign({ topic: 'one', concern: '', brand: {} }, options || {});
+    if (!Array.isArray(analyses) || !analyses.length) throw new Error('사주를 먼저 계산해 주세요.');
+    const a = analyses[0];
+    const brand = Object.assign({}, DEFAULT_BRAND, opts.brand || {});
+    const concern = String(opts.concern || '').trim();
+    const sub = detectConcernTopic(concern);
+    const topic = T().TOPIC[sub] ? sub : 'comprehensive';
+    const annual = !!(opts.annual || (a.r && a.r.annual));
+    const meta = {
+      brand, topic: 'one', subTopic: topic, a, topicKey: 'one',
+      dateText: todayText(), count: 0, annual, year: a.year,
+      yearGanzhi: a.seyun ? a.seyun.ganzhi : '',
+      profile: normalizeProfile(opts.profile), scope: 'one', concern,
+    };
+    const T_ = T();
+    const c = tenGodCounts(a);
+    const pack = topicPack(a, topic, c, meta);
+    pack.more = topicMore(a, topic, c, meta);
+    const name = callName(a);
+    const qText = concern || '지금 가장 마음에 걸리는 한 가지';
+    const subName = T_.TOPIC[topic].name;
+    const ch1 = '먼저 드리는 말씀';
+    const ch2 = '원국과 타고난 기질';
+    const ch3 = `질문에 대한 답 — ${subName}`;
+    const ch4 = '오늘부터 할 수 있는 세 가지';
+    const ch5 = '지금 흐름';
+    const ch6 = '조심할 자리와 지킬 선';
+    const ch7 = '맺음말';
+    const months = a.months || [];
+    const du = a.r.daeun.current;
+    const sy = a.seyun;
+    const counts = T_.ELEMENTS.map((e) => `${T_.EL[e].emoji} ${T_.EL[e].name} ${a.counts[e] || 0}`).join(' · ');
+
+    const content = [
+      page(meta, ch1, '먼저 드리는 말씀', `
+        <h2 class="rpt-h2">먼저 드리는 말씀</h2>
+        ${p(`${esc(name)}, 만나서 반갑습니다. ${esc(withShop(meta.brand))}입니다. 이 리포트는 질문 하나에 답하기 위해 만든 짧은 분석지입니다.`)}
+        ${box('남겨 주신 질문', `<p>${esc(qText)}</p>`, 'accent')}
+        ${p(`질문을 ${esc(subName)} 쪽으로 읽었습니다. 제1장에서 원국과 타고난 기질을 보고, 제2장에서 질문에 대한 결론과 근거를, 제3장에서 오늘부터 할 수 있는 세 가지를, 제4장에서 지금 대운·세운과 앞으로 석 달을 다룹니다.`)}
+        ${p('사주는 정답지가 아닙니다. 같은 사주도 어떤 마음으로 어떤 선택을 하느냐에 따라 전혀 다른 길이 됩니다. 이 리포트는 그 선택 앞에서 조금 더 편안해지도록 돕는 지도입니다.')}
+        ${box('이 리포트의 약속', '<p>겁을 주지 않겠습니다. 병명·수익 금액·보장하는 말은 쓰지 않았습니다. 중요한 결정은 전문가와 함께 확인하시길 권합니다.</p>', 'gold')}
+      `),
+      page(meta, ch2, '원국표 — 여덟 글자의 배치', `
+        <h2 class="rpt-h2">원국표</h2>
+        ${lead(`${esc(name)}의 태어난 해·달·날·시를 여덟 글자로 적었습니다. 시주 → 일주 → 월주 → 연주 순서로 읽습니다.`)}
+        ${pillarTable(a)}
+        ${calcBasisLine(a)}
+        ${p('<b>일주</b>의 위 글자(일간)가 바로 나이고, 아래 글자(일지)는 마음 깊은 곳입니다. <b>월주</b>는 부모와 사회, 내가 세상에 나가 쓰는 힘입니다. <b>연주</b>는 나고 자란 환경과 집안의 결을 봅니다.')}
+      `),
+      page(meta, ch2, '타고난 기질과 오행', `
+        <h2 class="rpt-h2">타고난 기질과 오행</h2>
+        ${svgDonut(a)}
+        <div class="rpt-chips">${ELEMENTS_CHIPS(a)}</div>
+        ${p(`일간은 <b>${esc(a.r.dayStem)}(${esc(a.dm.name)})</b>입니다. ${esc(T_.DM[a.r.dayStem].outer)}`)}
+        ${p(`속으로는 ${esc(T_.DM[a.r.dayStem].inner)}`)}
+        ${p(`오행은 ${esc(counts)}입니다. 가장 많은 기운은 <b>${esc(a.strong.map((e) => T_.EL[e].name).join('·'))}</b>, ${a.missing.length ? `비어 있는 기운은 <b>${esc(a.missing.map((e) => T_.EL[e].name).join('·'))}</b>` : `가장 적은 기운은 <b>${esc(a.weak.map((e) => T_.EL[e].name).join('·'))}</b>`}입니다. 강점은 ${esc(T_.DM[a.r.dayStem].gift)}이고, 그늘은 ${esc(T_.DM[a.r.dayStem].shadow.split('.')[0])}는 점이에요.`)}
+      `),
+      page(meta, ch3, '결론 — 질문 한 줄 답', `
+        <h2 class="rpt-h2">${esc(qText)}</h2>
+        ${lead(pack.lead)}
+        ${box('한 줄 답', `<p>${pack.oneLine}</p>`, 'accent')}
+      `),
+      page(meta, ch3, '근거 — 사주에서 답을 찾은 자리', `
+        <h2 class="rpt-h2">사주에서 답을 찾은 자리</h2>
+        ${pack.paras.map((x) => p(x)).join('')}
+        ${(pack.more || []).map((x) => p(x)).join('')}
+      `),
+      page(meta, ch4, '오늘부터 할 수 있는 세 가지', `
+        <h2 class="rpt-h2">오늘부터 할 수 있는 세 가지</h2>
+        ${pack.actions.map((x, i) => `<h3 class="rpt-h3">${i + 1}. ${esc(x.t)}</h3>${p(esc(x.b))}`).join('')}
+        ${box('세 달 뒤에 확인할 것', `<p>${esc(pack.check)}</p>`, 'gold')}
+      `),
+      page(meta, ch5, '지금 흐름 — 대운과 세운', `
+        <h2 class="rpt-h2">지금 흐름</h2>
+        <div class="rpt-chips">${du ? chip(`${du.startAge}~${du.endAge}세 ` + esc(du.ganzhi) + ' 대운') : chip('대운 문턱')}${sy ? chip((meta.annual ? `${meta.year}년 ` : '올해 ') + esc(sy.ganzhi)) : ''}${sy ? chip('겉 ' + esc(sy.tenGodStem)) : ''}${sy ? chip('속 ' + esc(sy.tenGodBranch)) : ''}</div>
+        ${du ? p(`지금은 <b>${du.startAge}~${du.endAge}세 ${esc(du.ganzhi)} 대운</b>입니다. ${esc(FLOW_LINE(du))}. ${esc(T_.TEN_GOD[du.stemTenGod].one)}이 10년의 바탕에 깔려 있습니다.`) : p('지금은 큰 흐름이 바뀌는 문턱에 있습니다. 서두르지 말고 다음 계절을 준비하세요.')}
+        ${sy ? p(`${meta.annual ? `${meta.year}년은` : '올해는'} <b>${esc(sy.ganzhi)}</b>년으로 겉으로 '${esc(sy.tenGodStem)}', 속으로 '${esc(sy.tenGodBranch)}'의 기운이 들어옵니다. ${esc(T_.TEN_GOD[sy.tenGodStem].one)}이 들어오는 해입니다. ${esc(T_.TEN_GOD[sy.tenGodStem].habit)}`) : ''}
+        ${sy ? p(`운성은 <b>${esc(sy.stage12)}</b>입니다. ${esc(T_.STAGE[sy.stage12] || '')}`) : ''}
+      `),
+      page(meta, ch5, '앞으로 석 달 — 월운', `
+        <h2 class="rpt-h2">앞으로 석 달</h2>
+        ${lead('질문에 답할 때 가장 가까운 때 세 달을 월운으로 적었습니다. 안정 지수가 높은 달에 움직이고, 대비 지수가 높은 달에는 확인하세요.')}
+        ${months.slice(0, 3).map((m) => monthCard(a, m)).join('')}
+      `),
+      page(meta, ch6, '조심할 자리와 지킬 선', `
+        <h2 class="rpt-h2">조심할 자리와 지킬 선</h2>
+        ${pack.cautions.map((x) => p(x)).join('')}
+        ${h3('지금 하지 말아야 할 것')}
+        ${p('큰 지출, 보증, 갑작스러운 이별과 결혼, 밤에 내리는 결정입니다. 이 네 가지는 이 사주가 흔들릴 때 가장 먼저 나오는 선택입니다. 하루만 미뤄도 절반은 달라집니다.')}
+        ${box('한 줄 정리', `<p>${esc(pack.cautionLine)}</p>`, 'accent')}
+      `),
+      page(meta, ch7, '맺음말', `
+        <h2 class="rpt-h2">맺음말</h2>
+        ${p(`${esc(name)}의 질문 하나에 여기까지 답했습니다. ${esc(pillarsLine(a))}의 여덟 글자가 이 질문에 이렇게 답하고 있습니다.`)}
+        ${p('사주는 사람을 가두는 틀이 아닙니다. 타고난 기질을 알고, 지금의 흐름을 알고, 오늘의 선택을 조금 더 잘하기 위한 지도입니다.')}
+        ${p('이 리포트에서 마음에 남는 문장 하나를 골라 적어 두세요. 그리고 한 달 뒤에 다시 펼쳐 보세요. 그때 그 문장이 여전히 맞으면, 그것이 이 사주의 핵심입니다.')}
+        ${q(`— ${esc(brandLine(meta.brand))}`)}
+        ${box('이 리포트에 대하여', `<p>내담자: ${esc(nameOf(a))} · ${esc(birthLine(a))}</p><p>주제: ${esc(subName)} (고민 한 가지) · ${meta.count || '__COUNT__'}쪽 · ${meta.dateText} 제작</p><p>이 리포트의 문장은 만세력 계산값을 바탕으로 새로 쓴 것입니다. 다른 곳의 자료나 상담 기록을 옮겨 쓰지 않았습니다.</p>`, 'gold')}
+      `),
+    ];
+
+    if (annual) {
+      const y = a.year;
+      const fix = (s) => String(s).replace(/올해는/g, `${y}년은`).replace(/올해와/g, `${y}년과`).replace(/올해/g, `${y}년`);
+      for (const pg of content) {
+        if (pg.title) pg.title = fix(pg.title);
+        if (pg.body) pg.body = fix(pg.body);
+      }
+    }
+
+    const count = content.length + 2;
+    meta.count = count;
+    for (const pg of content) {
+      if (pg.body && pg.body.includes('__COUNT__')) pg.body = pg.body.split('__COUNT__').join(String(count));
+    }
+    content.forEach((pg, i) => { pg.no = i + 3; });
+    const last = content[content.length - 1];
+    if (last) last.body += closingHTML(brand);
+
+    const chapters = [];
+    for (const pg of content) {
+      const prev = chapters[chapters.length - 1];
+      if (!prev || prev.title !== pg.chapter) chapters.push({ title: pg.chapter, page: pg.no });
+    }
+    const pages = [coverPage(a, opts, meta), tocPage(chapters, meta), ...content];
+    pages.forEach((pg, i) => { pg.no = i + 1; });
+    for (const pg of pages) {
+      if (pg.html) pg.html = annotateHanjaHTML(pg.html);
+      if (pg.body) pg.body = annotateHanjaHTML(pg.body);
+      if (pg.title) pg.title = annotateHanjaText(pg.title);
+    }
+    return {
+      meta, pages, chapters,
+      count: pages.length,
+      topic: 'one', subTopic: topic,
+      annual,
+      analyses, partner: null,
+      title: `${nameOf(a)} 고민 한 가지 리포트`,
+    };
+  }
+
+  function ELEMENTS_CHIPS(a) {
+    const T_ = T();
+    return T_.ELEMENTS.map((e) => chip(`${T_.EL[e].emoji} ${T_.EL[e].name} ${a.counts[e] || 0}`)).join('');
+  }
+
+
   /* ────────────────────────── 조립 ────────────────────────── */
   function buildReport(analyses, options) {
     const opts = Object.assign({ topic: 'comprehensive', concern: '', brand: {} }, options || {});
     if (!Array.isArray(analyses) || !analyses.length) throw new Error('사주를 먼저 계산해 주세요.');
+    // 고민 한 가지 — 짧은 단품 리포트 (v2.3.34)
+    if (opts.topic === 'one') return buildSingleReport(analyses, options);
     const a = analyses[0];
     const partner = analyses[1] || null;
     const brand = Object.assign({}, DEFAULT_BRAND, opts.brand || {});
     const topic = T().TOPIC[opts.topic] ? opts.topic : 'comprehensive';
+    const scope = opts.scope === 'book' ? 'book' : 'basic';
     const annual = !!(opts.annual || (a.r && a.r.annual));
     const meta = {
       brand, topic, a,
@@ -1678,6 +2369,9 @@
       annual,
       year: a.year,
       yearGanzhi: a.seyun ? a.seyun.ganzhi : '',
+      scope,
+      profile: normalizeProfile(opts.profile),
+      concern: opts.concern || '',
     };
 
     const content = [
@@ -1692,7 +2386,14 @@
       ...chapter8(a, meta, partner),
       ...chapter9(a, meta),
       ...chapter10(a, meta, opts),
+      ...(scope === 'book' ? [
+        ...chapter11(a, meta),
+        ...chapter12(a, meta),
+        ...chapter13(a, meta),
+        ...chapter14(a, meta),
+      ] : []),
       ...appendix(a, meta),
+      ...(scope === 'book' ? appendixExtra(a, meta) : []),
     ];
 
     // 신년운세 분석지 — 본문의 '올해'를 그 기준 연도로 풀어 쓴다
@@ -1711,6 +2412,9 @@
     for (const pg of content) {
       if (pg.body && pg.body.includes('__COUNT__')) pg.body = pg.body.split('__COUNT__').join(String(count));
     }
+    // 마지막 안내문과 로고 — 맨 마지막 쪽 맨 아래에 (v2.3.34)
+    const lastPage = content[content.length - 1];
+    if (lastPage) lastPage.body += closingHTML(brand);
 
     content.forEach((pg, i) => { pg.no = i + 3; });
 
@@ -1733,7 +2437,7 @@
     return {
       meta, pages, chapters,
       count: pages.length,
-      topic,
+      topic, scope,
       annual,
       analyses, partner,
       title: annual ? `${nameOf(a)} ${a.year}년 신년운세 분석지` : `${nameOf(a)} 사주 분석지`,
@@ -1865,9 +2569,10 @@ ${renderHTML(report)}
   }
 
   const Report = {
-    DEFAULT_BRAND, FONT_STACK, buildReport, render, renderHTML, exportHTML, fit, overflowPages, reportCSS,
+    DEFAULT_BRAND, FONT_STACK, buildReport, buildSingleReport, render, renderHTML, exportHTML, fit, overflowPages, reportCSS,
     nameOf, birthLine, pillarsLine, todayText, chapterList: (r) => r.chapters,
     monthGauge, donutParts, svgDonut, calcBasisLine,
+    detectConcernTopic, greetingHTML, closingHTML, fiveYears, monthPicks, timingFor, normalizeProfile,
   };
   root.Report = Report;
   if (typeof module !== 'undefined' && module.exports) module.exports = Report;

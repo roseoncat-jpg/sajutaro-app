@@ -241,15 +241,49 @@
 
   /* ─────────────── 주제 ─────────────── */
   const TOPIC = {
-    comprehensive: { name: '종합', icon: '🌌', sub: '성격부터 돈·일·사람까지 한 번에 보는 리딩' },
-    money: { name: '재물·사업', icon: '🪙', sub: '돈이 들어오는 길과 새는 구멍' },
-    love: { name: '애정·인연', icon: '💞', sub: '가까운 사람에게 다정한가, 인연은 어디서 오는가' },
-    work: { name: '직업·적성', icon: '🧭', sub: '잘하는 일, 오래 하는 일, 시키지 않아도 하는 일' },
-    health: { name: '건강·생활', icon: '🌿', sub: '몸이 보내는 신호와 오늘부터 바꿀 생활' },
-    people: { name: '대인·관계', icon: '🫱', sub: '누가 나를 돕고, 누가 나를 소모시키는가' },
+    comprehensive: { name: '종합', icon: '🌌', sub: '성격부터 돈·일·사람까지 한 번에 보는 리딩', ex: '전체적으로 내 사주는 어떤 사람인가요?' },
+    money: { name: '재물·사업', icon: '🪙', sub: '돈이 들어오는 길과 새는 구멍', ex: '올해 돈이 들어오는 달은 언제인가요?' },
+    love: { name: '애정·인연', icon: '💞', sub: '가까운 사람에게 다정한가, 인연은 어디서 오는가', ex: '내 인연은 어떤 사람인가요?' },
+    reunion: { name: '재회', icon: '🔁', sub: '다시 이어질 때와 마음의 선', ex: '그 사람한테 다시 연락 올까요?' },
+    work: { name: '직업·적성', icon: '🧭', sub: '잘하는 일, 오래 하는 일, 시키지 않아도 하는 일', ex: '지금 하는 일을 계속해도 될까요?' },
+    health: { name: '건강·생활', icon: '🌿', sub: '몸이 보내는 신호와 오늘부터 바꿀 생활', ex: '요즘 몸이 자꾸 무거운데 뭐부터 챙길까요?' },
+    people: { name: '대인·관계', icon: '🫱', sub: '누가 나를 돕고, 누가 나를 소모시키는가', ex: '나를 지치게 하는 사람과 어떻게 지낼까요?' },
+    one: { name: '고민 한 가지', icon: '❓', sub: '질문 하나만 담은 짧은 단품 리포트', ex: '딱 하나만 물어볼게요' },
   };
 
-  const ReportText = { ELEMENTS, EL, DM, TEN_GOD, STAGE, SAL, FLOW, TOPIC };
+  /* ─────────────── 시간대·계절 지도 (v2.3.34 — 제12장) ─────────────── */
+  const HOURS = [
+    { branch: '子', el: '수', range: '23:00~00:59', name: '자시' },
+    { branch: '丑', el: '토', range: '01:00~02:59', name: '축시' },
+    { branch: '寅', el: '목', range: '03:00~04:59', name: '인시' },
+    { branch: '卯', el: '목', range: '05:00~06:59', name: '묘시' },
+    { branch: '辰', el: '토', range: '07:00~08:59', name: '진시' },
+    { branch: '巳', el: '화', range: '09:00~10:59', name: '사시' },
+    { branch: '午', el: '화', range: '11:00~12:59', name: '오시' },
+    { branch: '未', el: '토', range: '13:00~14:59', name: '미시' },
+    { branch: '申', el: '금', range: '15:00~16:59', name: '신시' },
+    { branch: '酉', el: '금', range: '17:00~18:59', name: '유시' },
+    { branch: '戌', el: '토', range: '19:00~20:59', name: '술시' },
+    { branch: '亥', el: '수', range: '21:00~22:59', name: '해시' },
+  ];
+
+  /** 계절별로 '그 기운이 잘 도는 때'와 생활 리듬 — 용신·부족 기운의 계절에 힘을 준다 */
+  const SEASON = {
+    목: { season: '봄', months: '2~4월', when: '새로 시작하고 배우는 때', habit: '아침 일찍 일어나 산책하고, 새로 배우는 것 하나를 정하세요.' },
+    화: { season: '여름', months: '5~7월', when: '드러내고 표현하는 때', habit: '낮에 사람을 만나고, 내 생각을 밖으로 꺼내 보세요.' },
+    토: { season: '환절기', months: '각 계절 끝 무렵', when: '정리하고 받쳐 주는 때', habit: '생활 순서를 정하고, 먹고 자는 시간을 같은 시각으로 맞추세요.' },
+    금: { season: '가을', months: '8~10월', when: '끊고 매듭짓는 때', habit: '필요 없는 것을 버리고, 미뤄 둔 일을 하나 끝내세요.' },
+    수: { season: '겨울', months: '11~1월', when: '쉬고 깊이 생각하는 때', habit: '잠을 넉넉히 자고, 혼자 조용히 정리하는 시간을 두세요.' },
+  };
+
+  /** 일하는 환경 — 홀로/함께 스타일 */
+  const WORK_STYLE = {
+    alone: { title: '혼자 몰입하는 형', text: '혼자 집중할 때 실력이 가장 잘 나옵니다. 조용한 자리와 끊기지 않는 시간을 먼저 확보하세요.', fit: '혼자 하는 작업 · 글 · 제작 · 연구' },
+    team: { title: '함께 맞추는 형', text: '사람과 맞춰 움직일 때 에너지가 오릅니다. 다만 역할과 몫을 처음부터 글로 나눠야 오래 갑니다.', fit: '팀 프로젝트 · 상담 · 영업 · 강의' },
+    mix: { title: '혼자 하다 함께 쓰는 형', text: '혼자 만들어 내고, 함께 쓰는 자리에서 빛납니다. 만드는 시간과 보여 주는 시간을 나눠 두세요.', fit: '제작 후 발표 · 1인 창작 후 협업' },
+  };
+
+  const ReportText = { ELEMENTS, EL, DM, TEN_GOD, STAGE, SAL, FLOW, TOPIC, HOURS, SEASON, WORK_STYLE };
   root.ReportText = ReportText;
   if (typeof module !== 'undefined' && module.exports) module.exports = ReportText;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -118,7 +118,10 @@
     <!-- ═════════ 사주·궁합 ═════════ -->
     <section class="view" id="view-saju" role="tabpanel" aria-labelledby="tab-saju">
       <div class="panel form-panel">
-        <h2 class="panel-title">사주 보기</h2>
+        <div class="panel-top-row">
+          <h2 class="panel-title">사주 보기</h2>
+          <button type="button" class="btn ghost small new-client-btn" id="sajuNewClient" data-new-client="saju">🆕 새 고객 입력</button>
+        </div>
         <div class="ask-mode" role="group" aria-label="답변 방식">
           <span class="ask-mode-label">답변 방식</span>
           <button type="button" class="ask-mode-btn" data-ask="chat" aria-pressed="true">💬 채팅용</button>
@@ -151,6 +154,35 @@
           <span class="hint" id="sajuAddHint">가족 궁합은 4명까지 볼 수 있어요.</span>
         </div>
         <div class="calc-opts-slot" data-calc-slot="saju"></div>
+        <details class="more-fit" id="sajuFit">
+          <summary>▼ 더 맞춤으로 쓰고 싶을 때 (선택)</summary>
+          <div class="more-fit-body">
+            <div class="field">
+              <label for="sajuMarital">결혼·연애 상태</label>
+              <select id="sajuMarital" class="profile-marital">
+                <option value="none">선택 안 함</option>
+                <option value="single">미혼·연애 안 함</option>
+                <option value="dating">연애 중</option>
+                <option value="married">기혼·결혼 생활 중</option>
+                <option value="divorced">이혼</option>
+                <option value="widowed">사별</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sajuJob">지금 하는 일</label>
+              <select id="sajuJob" class="profile-job">
+                <option value="none">선택 안 함</option>
+                <option value="employee">직장인</option>
+                <option value="selfemp">자영업·프리랜서</option>
+                <option value="homemaker">주부·살림</option>
+                <option value="student">학생</option>
+                <option value="jobseeker">구직 중·쉬는 중</option>
+                <option value="retired">은퇴</option>
+              </select>
+            </div>
+            <p class="hint">고르면 그 상황에 어긋나는 말(기혼자에게 새 연애운, 자영업자에게 이직 권하기 등)이 나오지 않게 풀이가 바뀝니다. '선택 안 함'이면 기존과 같아요.</p>
+          </div>
+        </details>
 
         <div class="field">
           <label for="sajuConcern">고민 (있으면 적어 주세요)</label>
@@ -177,7 +209,8 @@
             <h2 class="result-title" id="sajuTitle">사주 풀이</h2>
             <div class="result-tools">
               <button class="btn ghost small" id="sajuCopy" type="button">📋 복사</button>
-              <button class="btn ghost small" id="sajuSave" type="button">💾 저장</button>
+              <button class="btn ghost small save-rec-btn" id="sajuSave" data-save-mode="saju" type="button">💾 기록에 저장</button>
+              <button class="btn ghost small new-client-btn" id="sajuNewClientTop" data-new-client="saju" type="button">🆕 새 고객 입력</button>
             </div>
           </div>
           <div id="sajuChartBox" class="chart-box"></div>
@@ -202,6 +235,8 @@
             <button class="btn primary pdf-bottom-btn" id="sajuPdf" type="button">📄 PDF 파일 저장</button>
             <button class="btn ghost pdf-top-btn" id="sajuTop" type="button">↑ 맨 위로</button>
             <span class="pdf-bottom-hint">인쇄 창 없이 .pdf 파일로 바로 내려받아요</span>
+            <button class="btn ghost small save-rec-btn" id="sajuSaveBottom" data-save-mode="saju" type="button">💾 기록에 저장</button>
+            <button class="btn ghost small new-client-btn" id="sajuNewBottom" data-new-client="saju" type="button">🆕 새 고객 입력</button>
           </div>
         </div>
       </div>
@@ -267,7 +302,7 @@
             <h2 class="result-title" id="tarotTitle">타로 풀이</h2>
             <div class="result-tools">
               <button class="btn ghost small" id="tarotCopy" type="button">📋 복사</button>
-              <button class="btn ghost small" id="tarotSave" type="button">💾 저장</button>
+              <button class="btn ghost small save-rec-btn" id="tarotSave" data-save-mode="tarot" type="button">💾 기록에 저장</button>
             </div>
           </div>
           <div id="tarotStage" class="tarot-stage"></div>
@@ -292,6 +327,7 @@
             <button class="btn primary pdf-bottom-btn" id="tarotPdf" type="button">📄 PDF 파일 저장</button>
             <button class="btn ghost pdf-top-btn" id="tarotTop" type="button">↑ 맨 위로</button>
             <span class="pdf-bottom-hint">인쇄 창 없이 .pdf 파일로 바로 내려받아요</span>
+            <button class="btn ghost small save-rec-btn" id="tarotSaveBottom" data-save-mode="tarot" type="button">💾 기록에 저장</button>
           </div>
         </div>
       </div>
@@ -300,7 +336,10 @@
     <!-- ═════════ 사주+타로 ═════════ -->
     <section class="view" id="view-mixed" role="tabpanel" aria-labelledby="tab-mixed" hidden>
       <div class="panel form-panel">
-        <h2 class="panel-title">사주 + 타로 통합</h2>
+        <div class="panel-top-row">
+          <h2 class="panel-title">사주 + 타로 통합</h2>
+          <button type="button" class="btn ghost small new-client-btn" id="mixedNewClient" data-new-client="mixed">🆕 새 고객 입력</button>
+        </div>
         <p class="panel-foot tight">사주로 뿌리를, 카드로 지금 흐름을 함께 봅니다.</p>
         <div class="ask-mode" role="group" aria-label="답변 방식">
           <span class="ask-mode-label">답변 방식</span>
@@ -327,6 +366,35 @@
           <span class="hint" id="mixedAddHint">상대 생년월일을 알면 함께 볼 수 있어요.</span>
         </div>
         <div class="calc-opts-slot" data-calc-slot="mixed"></div>
+        <details class="more-fit" id="mixedFit">
+          <summary>▼ 더 맞춤으로 쓰고 싶을 때 (선택)</summary>
+          <div class="more-fit-body">
+            <div class="field">
+              <label for="mixedMarital">결혼·연애 상태</label>
+              <select id="mixedMarital" class="profile-marital">
+                <option value="none">선택 안 함</option>
+                <option value="single">미혼·연애 안 함</option>
+                <option value="dating">연애 중</option>
+                <option value="married">기혼·결혼 생활 중</option>
+                <option value="divorced">이혼</option>
+                <option value="widowed">사별</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mixedJob">지금 하는 일</label>
+              <select id="mixedJob" class="profile-job">
+                <option value="none">선택 안 함</option>
+                <option value="employee">직장인</option>
+                <option value="selfemp">자영업·프리랜서</option>
+                <option value="homemaker">주부·살림</option>
+                <option value="student">학생</option>
+                <option value="jobseeker">구직 중·쉬는 중</option>
+                <option value="retired">은퇴</option>
+              </select>
+            </div>
+            <p class="hint">고르면 그 상황에 어긋나는 말이 나오지 않게 풀이가 바뀝니다. '선택 안 함'이면 기존과 같아요.</p>
+          </div>
+        </details>
         <div class="field">
           <label for="mixedSpread">카드 배열</label>
           <select id="mixedSpread">
@@ -359,7 +427,8 @@
             <h2 class="result-title" id="mixedTitle">통합 풀이</h2>
             <div class="result-tools">
               <button class="btn ghost small" id="mixedCopy" type="button">📋 복사</button>
-              <button class="btn ghost small" id="mixedSave" type="button">💾 저장</button>
+              <button class="btn ghost small save-rec-btn" id="mixedSave" data-save-mode="mixed" type="button">💾 기록에 저장</button>
+              <button class="btn ghost small new-client-btn" id="mixedNewClientTop" data-new-client="mixed" type="button">🆕 새 고객 입력</button>
             </div>
           </div>
           <div id="mixedStage" class="tarot-stage"></div>
@@ -385,6 +454,8 @@
             <button class="btn primary pdf-bottom-btn" id="mixedPdf" type="button">📄 PDF 파일 저장</button>
             <button class="btn ghost pdf-top-btn" id="mixedTop" type="button">↑ 맨 위로</button>
             <span class="pdf-bottom-hint">인쇄 창 없이 .pdf 파일로 바로 내려받아요</span>
+            <button class="btn ghost small save-rec-btn" id="mixedSaveBottom" data-save-mode="mixed" type="button">💾 기록에 저장</button>
+            <button class="btn ghost small new-client-btn" id="mixedNewBottom" data-new-client="mixed" type="button">🆕 새 고객 입력</button>
           </div>
         </div>
       </div>
@@ -393,8 +464,11 @@
     <!-- ═════════ 분석지 (60~80쪽) ═════════ -->
     <section class="view report-view" id="view-report" role="tabpanel" aria-labelledby="tab-report" hidden>
       <div class="panel form-panel">
-        <h2 class="panel-title">분석지 만들기</h2>
-        <p class="panel-foot tight">표지·목차·원국표·오행 도표·대운·세운·아홉 주제·처방까지 <b>60~80쪽</b>으로 만듭니다.</p>
+        <div class="panel-top-row">
+          <h2 class="panel-title">분석지 만들기</h2>
+          <button type="button" class="btn ghost small new-client-btn" id="reportNewClient" data-new-client="report">🆕 새 고객 입력</button>
+        </div>
+        <p class="panel-foot tight">표지·목차·원국표·오행 도표·대운·세운·아홉 주제·처방까지 <b>기본 68쪽 · 책처럼 90쪽 · 고민 한 가지 10~15쪽</b>으로 만듭니다.</p>
         <div class="field">
           <label>누구의 사주인가요</label>
           <div class="seg" id="reportWho" role="radiogroup" aria-label="분석지 대상">
@@ -404,6 +478,35 @@
         </div>
         <div id="reportPeople"></div>
         <div class="calc-opts-slot" data-calc-slot="report"></div>
+        <details class="more-fit" id="reportFit">
+          <summary>▼ 더 맞춤으로 쓰고 싶을 때 (선택)</summary>
+          <div class="more-fit-body">
+            <div class="field">
+              <label for="reportMarital">결혼·연애 상태</label>
+              <select id="reportMarital" class="profile-marital">
+                <option value="none">선택 안 함</option>
+                <option value="single">미혼·연애 안 함</option>
+                <option value="dating">연애 중</option>
+                <option value="married">기혼·결혼 생활 중</option>
+                <option value="divorced">이혼</option>
+                <option value="widowed">사별</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="reportJob">지금 하는 일</label>
+              <select id="reportJob" class="profile-job">
+                <option value="none">선택 안 함</option>
+                <option value="employee">직장인</option>
+                <option value="selfemp">자영업·프리랜서</option>
+                <option value="homemaker">주부·살림</option>
+                <option value="student">학생</option>
+                <option value="jobseeker">구직 중·쉬는 중</option>
+                <option value="retired">은퇴</option>
+              </select>
+            </div>
+            <p class="hint">고르면 그 상황에 어긋나는 문장(기혼자에게 새 연애운, 자영업자에게 이직 권하기 등)이 나오지 않게 분석지가 바뀝니다. '선택 안 함'이면 기존과 같아요.</p>
+          </div>
+        </details>
         <div class="field">
           <label for="reportTopic">주제</label>
           <div class="topic-picker" id="reportTopics" role="radiogroup" aria-label="분석지 주제"></div>
@@ -411,11 +514,21 @@
             <option value="comprehensive" selected>종합</option>
             <option value="money">재물·사업</option>
             <option value="love">애정·인연</option>
+            <option value="reunion">재회</option>
             <option value="work">직업·적성</option>
             <option value="health">건강·생활</option>
             <option value="people">대인·관계</option>
             <option value="annual">신년운세</option>
+            <option value="one">고민 한 가지</option>
           </select>
+        </div>
+        <div class="field" id="reportScopeField">
+          <label>분량 선택</label>
+          <div class="seg" id="reportScope" role="radiogroup" aria-label="분량 선택">
+            <button type="button" class="seg-btn" data-scope="basic" aria-pressed="true">📘 기본 (68쪽)</button>
+            <button type="button" class="seg-btn" data-scope="book" aria-pressed="false">📚 책처럼 (90쪽)</button>
+          </div>
+          <p class="hint" id="reportScopeHint">기본은 지금 68쪽 그대로, 책처럼은 향후 5년 흐름·시간대 지도·선택 타이밍·12개월 플래너·상담 메모가 더해진 90쪽입니다. 고민 한 가지는 분량 선택 없이 약 10~15쪽으로 만듭니다.</p>
         </div>
         <div class="field">
           <label for="reportYear" id="reportYearLabel">기준 연도</label>
@@ -425,10 +538,10 @@
         <div class="field">
           <label>표지</label>
           <div id="reportCovers" class="cover-gallery" role="group" aria-label="표지 고르기"></div>
-          <p class="hint">표지를 고르면 그 위에 <b>내담자 이름 · 주제 리포트 · 상담실 이름</b>이 자동으로 들어갑니다. 표지를 더 만들려면 <b>브랜드</b> 탭에서 이미지를 올리세요.</p>
+          <p class="hint">표지를 고르면 그 위에 <b>내담자 이름 · 주제 리포트 · 상담실 이름</b>이 자동으로 들어갑니다. 표지를 더 만들려면 <b>브랜드</b> 탭에서 이미지를 올리세요. 이미지는 <b>JPG·PNG · 15MB 이하 (자동 크기 조절)</b>로 올리면 됩니다.</p>
         </div>
         <div class="field">
-          <label for="reportConcern">고민 <span class="opt">(있으면 적어 주세요)</span></label>
+          <label for="reportConcern">고민 <span class="opt" id="reportConcernOpt">(있으면 적어 주세요 · 고민 한 가지는 질문을 적어 주세요)</span></label>
           <textarea id="reportConcern" rows="3" placeholder="예) 올해 안에 이직을 하는 게 좋을까요? 사업을 시작해도 될까요?"></textarea>
         </div>
         <div class="row-btns">
@@ -450,9 +563,10 @@
             <div class="rpt-tools">
               <button class="btn ghost small" id="reportEdit" type="button" aria-pressed="false">✏️ 본문 수정</button>
               <button class="btn ghost small" id="reportSaveHTML" type="button">💾 HTML 파일 저장</button>
-              <button class="btn ghost small" id="reportSaveRec" type="button">🗂 기록에 저장</button>
+              <button class="btn ghost small save-rec-btn" id="reportSaveRec" data-save-mode="report" type="button">💾 기록에 저장</button>
               <button class="btn ghost small" id="reportAI" type="button">✨ AI로 깊이 쓰기</button>
               <button class="btn ghost small" id="reportChat" type="button">💬 이 사주로 AI 상담하기</button>
+              <button class="btn ghost small new-client-btn" id="reportNewClientTop" data-new-client="report" type="button">🆕 새 고객 입력</button>
             </div>
           </div>
           <div class="rpt-meta">
@@ -470,7 +584,9 @@
           <div class="pdf-bottom-bar rpt-bottom-bar">
             <button class="btn primary pdf-bottom-btn" id="reportPrint" type="button">📄 PDF 파일 저장</button>
             <button class="btn ghost pdf-top-btn" id="reportTop" type="button" aria-label="분석지 맨 위로 이동">↑ 맨 위로</button>
-            <span class="pdf-bottom-hint">인쇄 창 없이 .pdf 파일로 바로 내려받아요 (68쪽 A4 그대로)</span>
+            <span class="pdf-bottom-hint">인쇄 창 없이 .pdf 파일로 바로 내려받아요 (A4 그대로)</span>
+            <button class="btn ghost small save-rec-btn" id="reportSaveRecBottom" data-save-mode="report" type="button">💾 기록에 저장</button>
+            <button class="btn ghost small new-client-btn" id="reportNewBottom" data-new-client="report" type="button">🆕 새 고객 입력</button>
           </div>
         </div>
       </div>
@@ -535,8 +651,57 @@
             <button type="button" class="btn ghost small" id="brandCoverPick">🖼 표지 이미지 추가</button>
             <button type="button" class="btn ghost small" id="brandCoverClear">기본 표지로</button>
           </div>
-          <p class="hint" id="brandCoverMsg">올린 표지는 여러 장 쌓이고, 이 기기에만 저장됩니다. 표지 위 글자는 자동으로 들어갑니다.</p>
+          <p class="hint" id="brandCoverMsg">올린 표지는 여러 장 쌓이고, 이 기기에만 저장됩니다. 표지 위 글자는 자동으로 들어갑니다. <b>JPG·PNG · 15MB 이하 (자동 크기 조절)</b> — 최대 1100×1550으로 줄여 저장해요.</p>
         </div>
+        <details class="brand-more" id="brandMore">
+          <summary>▼ 자세히 설정 — 인사말 · 마지막 안내 · 로고 · 내 스타일 저장</summary>
+          <div class="brand-more-body">
+            <div class="field">
+              <label for="brandGreeting">짧은 인사말 <span class="opt">(표지 다음 첫 쪽)</span></label>
+              <textarea id="brandGreeting" rows="2" maxlength="200" placeholder="예) 만나서 반갑습니다. 오늘 읽으시는 이 글이 마음에 작은 등불이 되길 바랍니다."></textarea>
+              <div class="chip-row" id="greetingChips" role="group" aria-label="인사말 예시">
+                <button type="button" class="chip-btn" data-chip="greeting" data-i="0">따뜻하게</button>
+                <button type="button" class="chip-btn" data-chip="greeting" data-i="1">차분하게</button>
+                <button type="button" class="chip-btn" data-chip="greeting" data-i="2">친근하게</button>
+                <button type="button" class="chip-btn" data-chip="greeting" data-i="3">깔끔하게</button>
+                <button type="button" class="chip-btn" data-chip="greeting" data-i="4">실용적으로</button>
+                <button type="button" class="chip-btn" data-chip="greeting" data-i="5">응원하며</button>
+              </div>
+              <p class="hint">버튼을 누르면 그 말투의 예시 문구가 인사말 칸에 들어가요. 자유롭게 고쳐 써도 됩니다.</p>
+            </div>
+            <div class="field">
+              <label for="brandClosing">마지막 안내문 <span class="opt">(리포트 끝)</span></label>
+              <textarea id="brandClosing" rows="2" maxlength="200" placeholder="예) 궁금한 점이 있으면 언제든 편하게 문의해 주세요."></textarea>
+              <div class="chip-row" id="closingChips" role="group" aria-label="마지막 안내문 예시">
+                <button type="button" class="chip-btn" data-chip="closing" data-i="0">따뜻하게</button>
+                <button type="button" class="chip-btn" data-chip="closing" data-i="1">차분하게</button>
+                <button type="button" class="chip-btn" data-chip="closing" data-i="2">친근하게</button>
+                <button type="button" class="chip-btn" data-chip="closing" data-i="3">깔끔하게</button>
+                <button type="button" class="chip-btn" data-chip="closing" data-i="4">실용적으로</button>
+                <button type="button" class="chip-btn" data-chip="closing" data-i="5">응원하며</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>내 로고 이미지 1칸 <span class="opt">(선택)</span></label>
+              <input type="file" id="brandLogoFile" accept="image/*" hidden />
+              <div class="logo-row">
+                <img id="brandLogoPreview" class="logo-preview" alt="내 로고 미리보기" hidden />
+                <button type="button" class="btn ghost small" id="brandLogoPick">🖼 로고 이미지 고르기</button>
+                <button type="button" class="btn ghost small" id="brandLogoClear">로고 지우기</button>
+              </div>
+              <p class="hint" id="brandLogoMsg"><b>JPG·PNG · 15MB 이하 (자동 크기 조절)</b> · 최대 240×240. 표지 상단과 마지막 쪽에 작게 표시됩니다.</p>
+            </div>
+            <div class="field">
+              <label>내 스타일 백업 / 불러오기</label>
+              <div class="row-btns">
+                <button type="button" class="btn ghost small" id="brandStyleExport">⬇ 내 스타일 백업</button>
+                <button type="button" class="btn ghost small" id="brandStyleImport">⬆ 내 스타일 불러오기</button>
+                <input type="file" id="brandStyleFile" accept="application/json,.json" hidden />
+              </div>
+              <p class="hint" id="brandStyleMsg">상호·상담사·글꼴·표지·로고·인사말·마지막 안내문만 JSON 파일로 저장하고 다시 불러옵니다. <b>고객 이름·생년월일·상담 기록·API 키는 절대 들어가지 않아요.</b> 폰과 PC 사이에 설정을 옮길 때 쓰세요.</p>
+            </div>
+          </div>
+        </details>
         <div class="row-btns">
           <button type="button" class="btn primary" id="brandSave">저장</button>
           <button type="button" class="btn ghost" id="brandReset">기본값으로</button>
@@ -545,6 +710,17 @@
       <div class="panel result-panel">
         <h2 class="panel-title">실시간 미리보기</h2>
         <div id="brandPreview" class="brand-preview"></div>
+      </div>
+      <div class="panel faq-panel" id="faqPanel">
+        <h2 class="panel-title">자주 묻는 질문 (FAQ)</h2>
+        <div class="faq-grid">
+          <div class="faq-card"><div class="faq-q">① 폰 ↔ PC 이동</div><p>브랜드 탭 → 자세히 설정의 <b>[⬇ 내 스타일 백업]</b>으로 JSON 파일을 받아, 다른 기기에서 <b>[⬆ 내 스타일 불러오기]</b>로 열면 상호·상담사·글꼴·표지·로고·인사말·마지막 안내문이 그대로 옮겨집니다.</p></div>
+          <div class="faq-card"><div class="faq-q">② 같은 고객 다시</div><p>같은 고객을 몇 번이든 다시 풀 수 있어요. <b>횟수 차감이 없는 무제한 사용</b>이고, 기록에서 다시 열면 API 요금도 다시 나가지 않습니다.</p></div>
+          <div class="faq-card"><div class="faq-q">③ 68쪽 ↔ 90쪽</div><p>상황에 맞게 고르세요. <b>기본(68쪽)</b>은 지금 그대로, <b>책처럼(90쪽)</b>은 5년 흐름·플래너까지 90쪽, <b>고민 한 가지</b>는 질문 중심 10~15쪽입니다.</p></div>
+          <div class="faq-card"><div class="faq-q">④ 고객 생일·개인정보</div><p>생년월일과 상담 내용은 <b>서버나 외부 AI로 보내지 않고 내 기기 안에서만</b> 계산·저장됩니다. AI 풀이는 설정에 넣은 API 키의 회사 서버로만 전송됩니다.</p></div>
+          <div class="faq-card"><div class="faq-q">⑤ 표지·랜딩·로고 이미지</div><p><b>JPG·PNG · 15MB 이하 (자동 크기 조절)</b> — 표지 1100×1550, 랜딩 1280×900, 로고 240×240으로 자동 축소됩니다. 아이폰 HEIC 사진은 JPG로 변환해 올려 주세요.</p></div>
+          <div class="faq-card"><div class="faq-q">⑥ SNS 올릴 때</div><p>홍보 영상·이미지를 게시할 때는 <b>'AI 생성' 표시를 켜기</b>를 권합니다. 고객 이름·생년월일은 가리고 올려 주세요.</p></div>
+        </div>
       </div>
     </section>
 
@@ -643,7 +819,7 @@
             <button type="button" class="btn ghost small" id="landingHeroPick">🖼 내 사진 올리기</button>
             <button type="button" class="btn ghost small" id="landingHeroClear">기본 이미지로</button>
           </div>
-          <p class="hint" id="landingHeroMsg">그림을 눌러 고르세요. 내보내는 파일 안에 그림이 함께 들어가요.</p>
+          <p class="hint" id="landingHeroMsg">그림을 눌러 고르세요. 내보내는 파일 안에 그림이 함께 들어가요. 내 사진은 <b>JPG·PNG · 15MB 이하 (자동 크기 조절)</b>로 올리면 됩니다 (최대 1280×900).</p>
         </div>
 
         <div class="field">

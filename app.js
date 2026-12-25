@@ -94,6 +94,10 @@
   state.settings.calc = window.Saju
     ? window.Saju.normalizeCalcOptions(state.settings.calc || {})
     : (state.settings.calc || { jasiMode: 'yaja', timeAdjust: 'none' });
+  // 더 맞춤 2칸(결혼·연애 상태 · 지금 하는 일) — 고르면 그 상황에 어긋나는 문장이 나오지 않게 분기한다 (v2.3.34)
+  state.settings.profile = window.Saju
+    ? window.Saju.normalizeProfile(state.settings.profile || {})
+    : (state.settings.profile || { marital: 'none', job: 'none' });
 
   /* 2026-12-13 기준 세 회사 최신 모델 — 값은 API에 보내는 이름 그대로다.
      옆의 말은 API 요금 등급이다. 고를 때 차이가 바로 보이도록 드롭다운 라벨에도 붙인다. */
@@ -974,6 +978,7 @@
 
     state.saju = { kind, targetYear: isAnnual ? targetYear : null, people: got.people, analyses: people, brief, concern, answer: '', followups: [], pairs: pairs[0] || null };
     state.recordId = null;
+    markSaved('saju', false);
 
     // 화면 먼저
     const names = people.map((p) => p.name || '내담자').join(' · ');
@@ -997,6 +1002,7 @@
 
     if (!hasKey()) {
       renderBasicSaju(state.saju);
+      await saveRecord('saju');
       return;
     }
     await generateSajuAnswer(state.saju);
@@ -1007,6 +1013,9 @@
     const box = $('#sajuAnswer');
     const S = window.Saju;
     const sections = S.basicReading(st.analyses[0]);
+    // 기본 풀이도 하나의 풀이 결과다 — 기록에 저장하고 새 고객 입력 때 자동 저장되게 answer 에 과는다
+    st.answer = sections.map((s) => `## ${s.title}\n${s.body}`).join('\n\n') +
+      (st.pairs ? `\n\n## 💞 궁합 참고\n${st.pairs.items.map((x) => x.easy).join(' ')}` : '');
     const head = `<div class="basic-note">아직 <b>API 키</b>를 넣지 않아서, 만세력으로 바로 만드는 <b>기본 풀이</b>를 보여 드려요. AI 깊은 풀이는 <button class="link" id="basicOpenSet">설정</button>에서 키를 넣으면 나옵니다.</div>`;
     box.innerHTML = head + sections.map((s) => `<h2>${esc(s.title)}</h2><p>${esc(s.body)}</p>`).join('') +
       (st.pairs ? `<h2>💞 궁합 참고</h2><p>${esc(st.pairs.items.map((x) => x.easy).join(' '))}</p>` : '');
@@ -1098,6 +1107,7 @@
     st.spreadView = spreadWithOptions(st);
     if (mode === 'tarot') state.tarot = st; else state.mixed = st;
     state.recordId = null;
+    markSaved(mode, false);
 
     if (mode === 'tarot') {
       $('#tarotEmpty').hidden = true;
@@ -1497,7 +1507,7 @@
     if (rec) Object.assign(rec, payload);
     else { list.unshift(payload); rec = payload; }
     state.recordId = rec.id;
-    persistRecords(list);
+    if (persistRecords(list) && lastRecordSaveOk) markSaved(mode, true);
   }
 
   /** 같은 내용이면 새로 쌓지 않고 그 기록만 새로 고친다 (용량·중복 방지) */
@@ -1683,9 +1693,12 @@
       const annual = !!rec.annual && !!rec.year;
       reportState.kind = annual ? 'annual' : 'general';
       reportState.year = annual ? Number(rec.year) : kstYear();
+      reportState.scope = rec.scope === 'book' ? 'book' : 'basic';
+      if (rec.profile) { state.settings.profile = window.Saju.normalizeProfile(rec.profile); store.set(K.settings, state.settings); syncProfileUI(); }
       syncReportYearUI();
+      syncReportScopeUI();
       const analyses = analyzePeople(people, annual ? { targetYear: reportState.year } : null);
-      reportState.data = { analyses, topic: rec.topic || 'comprehensive', concern: rec.concern || '', annual, year: annual ? reportState.year : kstYear() };
+      reportState.data = { analyses, topic: rec.topic || 'comprehensive', concern: rec.concern || '', annual, year: annual ? reportState.year : kstYear(), scope: reportScope(), profile: profileSettings() };
       reportState.sampleName = (people[0] && people[0].name) || '내담자';
       reportState.aiTexts = {};
       // 기록에 함께 담긴 ‘손본 본문’도 되살린다 (쪽 번호가 같으면 그대로 얹힌다)
@@ -1913,15 +1926,19 @@
     touched: new Set(),      // 손댄 쪽 번호 (고치지 않은 쪽은 원문 그대로 둔다)
     kind: 'general',         // 'general' 종합 분석지 / 'annual' 신년운세 분석지
     year: null,              // 기준 연도 (신년운세면 그 해의 세운·1~12월 월운·대운)
+    scope: 'basic',          // 'basic' 기본(68쪽) / 'book' 책처럼(90쪽) — v2.3.34
   };
   // 7번째 'annual' 은 주제 이름이자 [신년운세] — 고르면 reportState.kind = 'annual', 나머지 6개 주제는 'general' (v2.3.28)
-  const TOPIC_IDS = ['comprehensive', 'money', 'love', 'work', 'health', 'people', 'annual'];
-  const ANNUAL_TOPIC = { name: '신년운세', icon: '🎍', sub: '기준 연도의 세운과 1~12월 월운으로 보는 한 해 운세' };
+  // v2.3.34 — 'reunion'(재회) 주제 카드와 'one'(고민 한 가지 — 짧은 단품 리포트) 추가
+  const TOPIC_IDS = ['comprehensive', 'money', 'love', 'reunion', 'work', 'health', 'people', 'annual', 'one'];
+  const ANNUAL_TOPIC = { name: '신년운세', icon: '🎍', sub: '기준 연도의 세운과 1~12월 월운으로 보는 한 해 운세', ex: '2027년에는 어떤 해인가요?' };
+  const ONE_TOPIC = { name: '고민 한 가지', icon: '❓', sub: '질문 하나만 담은 짧은 단품 리포트', ex: '딱 하나만 물어볼게요' };
 
   function topicMeta(id) {
     if (id === 'annual') return ANNUAL_TOPIC;
+    if (id === 'one') return ONE_TOPIC;
     const T = window.ReportText ? window.ReportText.TOPIC : null;
-    return (T && T[id]) || { name: '종합', icon: '🌌', sub: '' };
+    return (T && T[id]) || { name: '종합', icon: '🌌', sub: '', ex: '' };
   }
 
   /** 일반 분석지에는 '신년운세' 주제가 남을 수 없다 — 주제를 종합으로 돌린다 */
@@ -1941,7 +1958,7 @@
     box.innerHTML = TOPIC_IDS.map((id) => {
       const t = topicMeta(id);
       return `<button type="button" class="topic-btn" role="radio" data-topic="${id}" aria-checked="${id === cur}">
-        <b>${esc(t.icon)} ${esc(t.name)}</b><span>${esc(t.sub || '')}</span></button>`;
+        <b>${esc(t.icon)} ${esc(t.name)}</b><span>${esc(t.sub || '')}</span>${t.ex ? `<em class="topic-ex">${esc(t.ex)}</em>` : ''}</button>`;
     }).join('');
   }
 
@@ -1959,6 +1976,7 @@
     }
     renderReportTopics();
     syncReportYearUI();
+    syncReportScopeUI();
     renderBrandPreview();
     if (reportState.data && !reportState.aiBusy) {
       reportState.data.topic = id;
@@ -1969,6 +1987,53 @@
       if (!!reportState.data.annual !== wantAnnual || reportState.data.year !== wantYear) applyReportKindToBuilt();
       else renderReport();
     }
+  }
+
+  /* ───────────── 분량 선택 · 더 맞춤 2칸 (v2.3.34) ───────────── */
+  function reportScope() { return reportState.scope === 'book' ? 'book' : 'basic'; }
+  function setReportScope(scope) {
+    reportState.scope = scope === 'book' ? 'book' : 'basic';
+    syncReportScopeUI();
+    if (reportState.data && !reportState.aiBusy) {
+      reportState.data.scope = reportScope();
+      reportState.edits = {};
+      reportState.touched = new Set();
+      renderReport();
+      saveReportRecord();
+    }
+  }
+  function syncReportScopeUI() {
+    const sel = $('#reportTopic') ? $('#reportTopic').value : 'comprehensive';
+    const isOne = sel === 'one';
+    $$('#reportScope .seg-btn').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.scope === reportScope()));
+      b.disabled = isOne;
+    });
+    const hint = $('#reportScopeHint');
+    if (hint) hint.textContent = isOne
+      ? '고민 한 가지는 질문 중심의 짧은 단품 리포트라서 분량 선택 없이 약 10~15쪽으로 만듭니다.'
+      : '기본은 지금 68쪽 그대로, 책처럼은 향후 5년 흐름·시간대 지도·선택 타이밍·12개월 플래너·상담 메모가 더해진 90쪽입니다.';
+    const field = $('#reportScopeField');
+    if (field) field.classList.toggle('is-muted', isOne);
+  }
+  function profileSettings() { return window.Saju.normalizeProfile(state.settings.profile || {}); }
+  function syncProfileUI() {
+    const p = profileSettings();
+    $$('.profile-marital').forEach((s) => { s.value = p.marital; });
+    $$('.profile-job').forEach((s) => { s.value = p.job; });
+  }
+  function setProfileOption(kind, value) {
+    const next = profileSettings();
+    next[kind === 'job' ? 'job' : 'marital'] = value;
+    state.settings.profile = window.Saju.normalizeProfile(next);
+    store.set(K.settings, state.settings);
+    syncProfileUI();
+  }
+  /** 새 고객을 받을 때 — 더 맞춤 2칸만 '선택 안 함'으로 되돌린다 (설정·기록·브랜드는 그대로) */
+  function resetProfile() {
+    state.settings.profile = window.Saju.normalizeProfile({});
+    store.set(K.settings, state.settings);
+    syncProfileUI();
   }
 
   /* 표지 갤러리 — 기본 10종 + 내가 올린 표지. 분석지 화면과 브랜드 화면이 같은 목록을 본다 */
@@ -2068,6 +2133,11 @@
     sel.value = b.font;
     const note = $('#brandFontNote');
     if (note) note.textContent = (window.Brand.FONTS.find((f) => f.id === b.font) || {}).note || '';
+    const g = $('#brandGreeting');
+    if (g) g.value = b.greeting || '';
+    const cl = $('#brandClosing');
+    if (cl) cl.value = b.closing || '';
+    syncBrandLogoUI(b);
     renderCoverGalleries();
     renderBrandPreview();
   }
@@ -2096,6 +2166,9 @@
       ink: color('#brandInk', b.ink),
       coverText: /^#[0-9a-fA-F]{6}$/.test(get('#brandCoverTextHex')) ? get('#brandCoverTextHex').toLowerCase() : '',
       font: $('#brandFont') ? $('#brandFont').value : b.font,
+      greeting: get('#brandGreeting'),
+      closing: get('#brandClosing'),
+      logo: b.logo || '',
     }));
   }
 
@@ -2107,7 +2180,9 @@
     const name = reportState.sampleName || '김하늘';
     const annual = reportState.kind === 'annual';
     const year = annual ? reportState.year : 0;
-    box.innerHTML = window.Brand.previewHTML(b, { topic, name, count: 66, annual, year, ganzhi: annual ? reportYearGanzhi(year) : '' });
+    const topicSel = topic === 'one' ? 'comprehensive' : (topic === 'reunion' ? 'love' : topic);
+    const count = reportState.rep ? reportState.rep.count : (topic === 'one' ? 12 : (reportState.scope === 'book' ? 90 : 68));
+    box.innerHTML = window.Brand.previewHTML(b, { topic: topicSel, name, count, annual, year, ganzhi: annual ? reportYearGanzhi(year) : '', annualTitle: topic === 'one' ? '고민 한 가지 리포트' : (topic === 'reunion' ? '사주 재회운 리포트' : '') });
   }
 
   function saveBrandForm() {
@@ -2120,6 +2195,95 @@
     toast('브랜드 설정을 저장했어요.');
   }
 
+  /* ───────────── 브랜드 자세히 설정 — 인사말 · 마지막 안내 · 로고 · 내 스타일 백업 (v2.3.34) ───────────── */
+  const GREETING_EXAMPLES = [
+    '만나서 반갑습니다. 오늘 읽으시는 이 글이 마음에 작은 온기가 되길 바랍니다.',
+    '천천히 읽어 보세요. 서두르지 않아도 괜찮습니다.',
+    '안녕하세요! 어렵게 느껴졌던 사주, 오늘은 쉽고 편하게 풀어 드릴게요.',
+    '태어난 여덟 글자를 바탕으로 꼭 필요한 내용만 담았습니다.',
+    '읽고 바로 쓸 수 있는 것만 골라 담았습니다. 한 가지부터 해 보세요.',
+    '당신의 결은 이미 충분히 좋습니다. 이 글이 그 힘을 꺼내는 데 도움이 되길 바랍니다.',
+  ];
+  const CLOSING_EXAMPLES = [
+    '오늘도 수고 많으셨어요. 따뜻한 하루 보내시길 바랍니다.',
+    '마음에 담아 둘 문장 하나를 골라 두세요. 한 달 뒤에 다시 펼쳐 보시길 권합니다.',
+    '궁금한 점이 있으면 언제든 편하게 물어보세요. 다음에 또 뵙겠습니다!',
+    '이상으로 분석을 마칩니다. 궁금한 점은 편하게 문의해 주세요.',
+    '오늘은 한 가지만 해 보세요. 그 하나가 한 달을 바꿉니다.',
+    '당신의 속도로 충분합니다. 응원합니다!',
+  ];
+  function applyBrandChip(kind, i) {
+    const arr = kind === 'closing' ? CLOSING_EXAMPLES : GREETING_EXAMPLES;
+    const box = $(kind === 'closing' ? '#brandClosing' : '#brandGreeting');
+    if (!box || !arr[i]) return;
+    box.value = arr[i];
+    box.focus();
+  }
+  function syncBrandLogoUI(b) {
+    const img = $('#brandLogoPreview');
+    if (img) {
+      if (b && b.logo) { img.src = b.logo; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
+    }
+  }
+  async function addBrandLogo(file) {
+    try {
+      const r = await window.Brand.readLogo(file);
+      const next = window.Brand.normalize(Object.assign({}, state.settings.brand, { logo: r.data }));
+      state.settings.brand = next;
+      saveSettings();
+      syncBrandLogoUI(next);
+      const msg = $('#brandLogoMsg');
+      if (msg) msg.textContent = `내 로고를 넣었어요 (${r.width}×${r.height}으로 자동 축소 · 최대 240×240). [저장]을 누르면 분석지에 들어갑니다.`;
+      if (reportState.rep && !reportState.aiBusy) renderReport();
+      toast('내 로고 이미지를 넣었어요.');
+    } catch (e) {
+      const msg = $('#brandLogoMsg');
+      if (msg) msg.textContent = '⚠️ ' + (e.message || '로고를 넣지 못했어요.');
+      toast(e.message || '로고를 넣지 못했어요.');
+    }
+  }
+  function clearBrandLogo() {
+    const next = window.Brand.normalize(Object.assign({}, state.settings.brand, { logo: '' }));
+    state.settings.brand = next;
+    saveSettings();
+    syncBrandLogoUI(next);
+    if (reportState.rep && !reportState.aiBusy) renderReport();
+    toast('로고를 지웠어요.');
+  }
+  /** 내 스타일 백업에 들어가는 항목 — 상호·상담사·글꼴·표지·로고·인사말·마지막 안내문만 (고객 정보·기록·API 키 없음) */
+  const STYLE_KEYS = ['name', 'counselor', 'point', 'cover', 'paper', 'ink', 'font', 'coverId', 'coverText', 'covers', 'greeting', 'closing', 'logo'];
+  function styleBackupPayload() {
+    const b = window.Brand.normalize(state.settings.brand);
+    const out = {};
+    STYLE_KEYS.forEach((k) => { out[k] = b[k]; });
+    return { app: 'sajutaro', type: 'style-backup', v: 1, exportedAt: new Date().toISOString(), brand: out };
+  }
+  function exportBrandStyle() {
+    download(new Blob([JSON.stringify(styleBackupPayload(), null, 2)], { type: 'application/json;charset=utf-8' }), `내스타일_백업_${todayStr()}.json`);
+    toast('내 스타일을 JSON 파일로 백업했어요. 고객 정보는 들어가지 않아요.');
+  }
+  async function importBrandStyle(file) {
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      const src = (data && data.brand) ? data.brand : data;
+      if (!src || typeof src !== 'object') throw new Error('백업 파일을 읽지 못했어요.');
+      const patch = {};
+      STYLE_KEYS.forEach((k) => { if (src[k] !== undefined) patch[k] = src[k]; });
+      const next = window.Brand.normalize(Object.assign({}, state.settings.brand, patch));
+      state.settings.brand = next;
+      state.settings.shop = next.name;
+      saveSettings();
+      syncBrandForm();
+      if (reportState.rep && !reportState.aiBusy) renderReport();
+      const msg = $('#brandStyleMsg');
+      if (msg) msg.textContent = '내 스타일을 불러왔어요. 상호·상담사·글꼴·표지·로고·인사말만 바뀌고 고객 정보·기록·API 키는 그대로예요.';
+      toast('내 스타일을 불러왔어요.');
+    } catch (e) {
+      toast('내 스타일을 불러오지 못했어요: ' + (e.message || e));
+    }
+  }
+
   /* ───────────── 분석지 만들기 ───────────── */
   function initReportView() {
     if (!$('#reportPeople')) return;
@@ -2127,6 +2291,7 @@
     renderReportTopics();
     initReportYearControl();
     renderCoverGalleries();
+    syncReportScopeUI();
   }
 
   /* ───────────── 기준 연도 (v2.3.26 신년운세 · v2.3.28 라벨 정리) ───────────── */
@@ -2235,6 +2400,8 @@
       concern: $('#reportConcern').value.trim(),
       annual,
       year: annual ? year : kstYear(),
+      scope: reportScope(),
+      profile: profileSettings(),
     };
     reportState.aiDone = false;
     reportState.aiTexts = {};
@@ -2254,11 +2421,14 @@
     const rep = window.Report.buildReport(reportState.data.analyses, {
       topic: reportState.data.topic, concern: reportState.data.concern, brand,
       annual: !!reportState.data.annual, year: reportState.data.year,
+      scope: reportState.data.scope || 'basic',
+      profile: reportState.data.profile || profileSettings(),
     });
     reportState.rep = rep;
     $('#reportEmpty').hidden = true;
     $('#reportBody').hidden = false;
-    $('#reportCount').textContent = `총 ${rep.count}쪽 · ${brand.name}${rep.meta.annual ? ` · ${rep.meta.year}년 ${reportGanzhiDual(rep.meta.yearGanzhi)} 신년운세` : ''}`;
+    const scopeTag = rep.topic === 'one' ? ' · 고민 한 가지' : (rep.scope === 'book' ? ' · 책처럼' : ' · 기본');
+    $('#reportCount').textContent = `총 ${rep.count}쪽${scopeTag} · ${brand.name}${rep.meta.annual ? ` · ${rep.meta.year}년 ${reportGanzhiDual(rep.meta.yearGanzhi)} 신년운세` : ''}`;
     if (Object.keys(reportState.edits).length) applyReportEdits(rep);
     const box = $('#reportPages');
     box.style.cssText = '';
@@ -2516,9 +2686,10 @@
   ];
 
   /* ───────────── 분석지 기록 (명식·주제·AI 해석까지) ───────────── */
-  function reportFingerprint(people, topic, concern, annual, year) {
+  /** 기록 지문 — 같은 명식·주제·고민·유형·분량이면 같은 기록으로 보고 새로 고친다 */
+  function reportFingerprint(people, topic, concern, annual, year, scope) {
     const key = (x) => [x.name, x.year, x.month, x.day, x.hour, x.minute, x.gender, x.calendar, x.hourUnknown ? '?' : '', x.leap ? 'l' : ''].join('.');
-    return [people.map(key).join('|'), topic, String(concern || '').trim(), annual ? `annual-${year}` : 'general'].join('::');
+    return [people.map(key).join('|'), topic, String(concern || '').trim(), annual ? `annual-${year}` : 'general', scope === 'book' ? 'book' : 'basic'].join('::');
   }
 
   /** 지금 분석지를 기록에 남긴다 — 같은 명식·주제·고민이면 그 기록만 새로 고친다 */
@@ -2542,11 +2713,14 @@
     const names = people.map((p) => p.name || '내담자').join(' · ');
     const payload = {
       mode: 'report',
-      fp: reportFingerprint(people, topic, reportState.data.concern, annual, baseYear),
+      fp: reportFingerprint(people, topic, reportState.data.concern, annual, baseYear, reportState.data.scope), 
       topic,
       topicName: t.name,
       annual,
       year: annual ? baseYear : null,
+      scope: reportState.data.scope === 'book' ? 'book' : 'basic',
+      profile: reportState.data.profile || profileSettings(),
+      subTopic: reportState.rep.subTopic || null,
       who: people.length > 1 ? 2 : 1,
       people,
       concern: reportState.data.concern || '',
@@ -2560,6 +2734,7 @@
     };
     const rec = upsertRecord(payload);
     state.reportRecordId = rec ? rec.id : null;
+    if (rec) markSaved('report', lastRecordSaveOk);
     if (opts && opts.toast && lastRecordSaveOk) toast(`분석지를 기록에 저장했어요 — ${payload.summary}`);
     return rec;
   }
@@ -3360,7 +3535,6 @@
     $('#sajuCopy').addEventListener('click', () => copyAnswer('saju'));
     $('#sajuCopyAll').addEventListener('click', () => copyAnswer('saju'));
     $('#sajuPdf').addEventListener('click', printSajuResult);
-    $('#sajuSave').addEventListener('click', async () => { await saveRecord('saju'); if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
     $('#sajuFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const v = $('#sajuFollow').value.trim();
@@ -3394,7 +3568,6 @@
     $('#tarotCopy').addEventListener('click', () => copyAnswer('tarot'));
     $('#tarotCopyAll').addEventListener('click', () => copyAnswer('tarot'));
     $('#tarotPdf').addEventListener('click', () => printTarotResult('tarot'));
-    $('#tarotSave').addEventListener('click', async () => { await saveRecord('tarot'); if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
     $('#tarotFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const v = $('#tarotFollow').value.trim();
@@ -3412,7 +3585,6 @@
     $('#mixedCopy').addEventListener('click', () => copyAnswer('mixed'));
     $('#mixedCopyAll').addEventListener('click', () => copyAnswer('mixed'));
     $('#mixedPdf').addEventListener('click', () => printTarotResult('mixed'));
-    $('#mixedSave').addEventListener('click', async () => { await saveRecord('mixed'); if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
     initTimer();
     $('#mixedFollowForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -3453,6 +3625,16 @@
         e.target.value = '';
       });
       $('#brandCoverClear').addEventListener('click', () => selectCover('hanji'));
+      // v2.3.34 — 인사말·마지막 안내 예시 칩, 내 로고, 내 스타일 백업/불러오기
+      $$('.chip-btn[data-chip]').forEach((b) => b.addEventListener('click', () => applyBrandChip(b.dataset.chip, Number(b.dataset.i))));
+      if ($('#brandLogoPick')) {
+        $('#brandLogoPick').addEventListener('click', () => $('#brandLogoFile').click());
+        $('#brandLogoFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) addBrandLogo(f); e.target.value = ''; });
+        $('#brandLogoClear').addEventListener('click', clearBrandLogo);
+        $('#brandStyleExport').addEventListener('click', exportBrandStyle);
+        $('#brandStyleImport').addEventListener('click', () => $('#brandStyleFile').click());
+        $('#brandStyleFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) importBrandStyle(f); e.target.value = ''; });
+      }
       $('#brandSave').addEventListener('click', saveBrandForm);
       $('#brandReset').addEventListener('click', () => {
         if (!confirm('브랜드 설정을 기본값으로 되돌릴까요? 올린 표지는 지워지지 않습니다.')) return;
@@ -3713,10 +3895,6 @@
       $('#reportPages').addEventListener('paste', onReportEditPaste);
       $('#reportPrint').addEventListener('click', saveReportPDF);
       $('#reportSaveHTML').addEventListener('click', saveReportHTML);
-      $('#reportSaveRec').addEventListener('click', () => {
-        const rec = saveReportRecord({ toast: true });
-        if (!rec) toast('먼저 분석지를 만들어 주세요.');
-      });
       $('#reportAI').addEventListener('click', deepenReport);
       $('#reportChat').addEventListener('click', reportToChat);
     }
@@ -3745,6 +3923,28 @@
       if (!t.classList) return;
       if (t.classList.contains('calc-jasi')) setCalcOption({ jasiMode: t.value });
       else if (t.classList.contains('calc-adj')) setCalcOption({ timeAdjust: t.value });
+    });
+
+    // 분량 선택 · 더 맞춤 2칸 · 새 고객 입력 (v2.3.34)
+    if ($('#reportScope')) $$('#reportScope .seg-btn').forEach((b) => b.addEventListener('click', () => { if (!b.disabled) setReportScope(b.dataset.scope); }));
+    $$('.new-client-btn').forEach((b) => b.addEventListener('click', () => newClient(b.dataset.newClient)));
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      if (!t.classList) return;
+      if (t.classList.contains('profile-marital')) setProfileOption('marital', t.value);
+      else if (t.classList.contains('profile-job')) setProfileOption('job', t.value);
+    });
+    // 기록에 저장 버튼 — 상단·하단 모두 같은 동작 (이미 저장됐으면 누적하지 않고 그 기록만 새로 고침)
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest ? e.target.closest('.save-rec-btn') : null;
+      if (!b) return;
+      const mode = b.dataset.saveMode;
+      if (mode === 'report') {
+        const rec = saveReportRecord({ toast: true });
+        if (!rec) toast('먼저 분석지를 만들어 주세요.');
+        return;
+      }
+      saveRecord(mode).then(() => { if (lastRecordSaveOk) toast('기록에 저장했어요.'); });
     });
 
     // 시간 모름 체크 시 시간 칸·시진 고르기 모두 잠근다
@@ -3873,6 +4073,94 @@
       $('#mixedAnswer').innerHTML = '';
     }
     state.recordId = null;
+    markSaved(mode, false);
+  }
+
+  /* ────────────────────────── 새 고객 입력 · 기록에 저장 표시 (v2.3.34) ──────────────────────────
+     [새 고객 입력]을 누르면 —
+       ① 아직 기록에 저장되지 않은 풀이 결과가 있으면 먼저 기록에 자동 저장(같은 내용이면 새로 쌓지 않음)
+       ② 이름·생년월일·출생시간·양/음력·성별·고민·더 맞춤 2칸·이전 결과 카드/표시만 비운다
+       ③ 자시 기준/시간 보정·브랜드/표지/로고/인사말·API 키·저장된 기록은 절대 건드리지 않는다 */
+  function markSaved(mode, saved) {
+    $$('.save-rec-btn[data-save-mode="' + mode + '"]').forEach((b) => {
+      b.textContent = saved ? '✅ 저장됨' : '💾 기록에 저장';
+      b.classList.toggle('is-saved', !!saved);
+      b.setAttribute('aria-pressed', String(!!saved));
+    });
+  }
+
+  /** 새 고객 입력 — 모드별 입력칸과 결과 화면만 비운다 */
+  async function newClient(mode) {
+    let auto = false;
+    if (mode === 'saju' && state.saju && state.saju.answer) {
+      await saveRecord('saju');
+      auto = lastRecordSaveOk;
+    } else if (mode === 'mixed' && state.mixed && state.mixed.answer) {
+      await saveRecord('mixed');
+      auto = lastRecordSaveOk;
+    } else if (mode === 'report' && reportState.rep) {
+      const rec = saveReportRecord();
+      auto = !!rec && lastRecordSaveOk;
+    }
+    let focusBox = null;
+    if (mode === 'saju') {
+      const kind = $('#sajuKind') ? $('#sajuKind').value : 'counsel';
+      initPeople($('#sajuPeople'), Math.max(1, minPeople(kind)));
+      if ($('#sajuConcern')) $('#sajuConcern').value = '';
+      state.saju = null;
+      state.recordId = null;
+      $('#sajuChartBox').innerHTML = '';
+      $('#sajuPairBox').innerHTML = '';
+      $('#sajuPairBox').hidden = true;
+      $('#sajuAnswer').innerHTML = '';
+      $('#sajuFollowLog').innerHTML = '';
+      $('#sajuFollowForm').hidden = true;
+      $('#sajuTitle').textContent = '사주 풀이';
+      $('#sajuBody').hidden = true;
+      $('#sajuEmpty').hidden = false;
+      hideResult('saju');
+      markSaved('saju', false);
+      focusBox = $('#sajuPeople');
+    } else if (mode === 'mixed') {
+      const kind = $('#mixedKind') ? $('#mixedKind').value : 'counsel';
+      initPeople($('#mixedPeople'), Math.max(1, minPeople(kind)));
+      if ($('#mixedConcern')) $('#mixedConcern').value = '';
+      state.mixed = null;
+      state.recordId = null;
+      $('#mixedStage').innerHTML = '';
+      $('#mixedPicked').innerHTML = '';
+      $('#mixedChartBox').innerHTML = '';
+      $('#mixedAnswer').innerHTML = '';
+      $('#mixedFollowLog').innerHTML = '';
+      $('#mixedFollowForm').hidden = true;
+      $('#mixedBody').hidden = true;
+      $('#mixedEmpty').hidden = false;
+      hideResult('mixed');
+      markSaved('mixed', false);
+      focusBox = $('#mixedPeople');
+    } else if (mode === 'report') {
+      reportState.data = null;
+      reportState.rep = null;
+      reportState.aiDone = false;
+      reportState.aiTexts = {};
+      reportState.edits = {};
+      reportState.touched = new Set();
+      reportState.sampleName = '';
+      setReportEditing(false);
+      state.reportRecordId = null;
+      if ($('#reportConcern')) $('#reportConcern').value = '';
+      if ($('#reportPeople')) initPeople($('#reportPeople'), reportState.who);
+      $('#reportBody').hidden = true;
+      $('#reportEmpty').hidden = false;
+      $('#reportPages').innerHTML = '';
+      $('#reportAIProgress').textContent = '';
+      hideResult('report');
+      markSaved('report', false);
+      focusBox = $('#reportPeople');
+    }
+    resetProfile();
+    if (focusBox) { const first = $('.p-name', focusBox); if (first) first.focus(); }
+    toast(auto ? '이전 상담을 기록에 자동 저장했어요. 새 고객 입력을 비웠어요.' : '새 고객 입력을 비웠어요.');
   }
 
   /* ────────────────────────── 복사 ──────────────────────────
@@ -4055,6 +4343,7 @@
     initPeople($('#sajuPeople'), 1);
     initPeople($('#mixedPeople'), 1);
     renderCalcOptions();
+    syncProfileUI();
     initSajuAnnualYearControl();
     initReportView();
     renderSpreadPicker();

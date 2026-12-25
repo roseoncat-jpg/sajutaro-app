@@ -23,6 +23,9 @@
     coverText: '',         // 표지 글씨 색 (비우면 표지마다 맞는 색)
     covers: [],            // 내가 올린 표지 [{id, name, data}]
     coverImg: '',          // 예전 버전 호환
+    greeting: '',          // 짧은 인사말 — 표지 다음 첫 쪽 (v2.3.34)
+    closing: '',           // 마지막 안내문 — 리포트 끝 (v2.3.34)
+    logo: '',              // 내 로고 이미지 (data URL, 최대 240×240, v2.3.34)
   };
 
   const FONTS = [
@@ -55,6 +58,8 @@
     work: { title: '사주 직업운 리포트', short: '직업운' },
     health: { title: '사주 건강운 리포트', short: '건강운' },
     people: { title: '사주 대인관계운 리포트', short: '대인관계운' },
+    reunion: { title: '사주 재회운 리포트', short: '재회운' },
+    one: { title: '사주 고민 한 가지 리포트', short: '고민 한 가지' },
     couple: { title: '2인 궁합 리포트', short: '2인 궁합' },
   };
 
@@ -76,7 +81,10 @@
     out.covers = out.covers.slice(0, 12);
     const ids = COVERS.map((c) => c.id).concat(out.covers.map((c) => c.id));
     if (!ids.includes(out.coverId)) out.coverId = out.covers[0] ? out.covers[0].id : 'hanji';
-    if (out.coverText && !/^#[0-9a-fA-F]{6}$/.test(out.coverText)) out.coverText = '';
+    out.coverText = out.coverText && /^#[0-9a-fA-F]{6}$/.test(out.coverText) ? out.coverText : '';
+    out.greeting = String(out.greeting || '').trim().slice(0, 200);
+    out.closing = String(out.closing || '').trim().slice(0, 200);
+    out.logo = /^data:image\//.test(out.logo || '') ? out.logo : '';
     return out;
   }
 
@@ -253,9 +261,37 @@
     });
   }
 
+  /** 내 로고 이미지 — 최대 240×240으로 줄여 dataURL 로 만든다 (JPG·PNG · 15MB 이하) */
+  function readLogo(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) { reject(new Error('이미지를 고르지 않았어요.')); return; }
+      if (!/^image\//.test(file.type)) { reject(new Error('이미지 파일만 쓸 수 있어요. (JPG·PNG)')); return; }
+      if (file.size > 15 * 1024 * 1024) { reject(new Error('이미지가 너무 커요. 15MB 이하로 골라 주세요.')); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxW = 240, maxH = 240;
+          let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          const scale = Math.min(1, maxW / w, maxH / h);
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          const data = cv.toDataURL('image/png');
+          URL.revokeObjectURL(url);
+          resolve({ data, width: w, height: h });
+        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('이미지를 읽지 못했어요. 다른 파일로 해 보세요.')); };
+      img.src = url;
+    });
+  }
+
   const Brand = {
     DEFAULT, FONTS, COVERS, TOPIC_REPORT, yearGanzhi, koHanja,
-    normalize, fontOf, cssVars, apply, coverPlan, coverText, previewHTML, readImage, luminance,
+    normalize, fontOf, cssVars, apply, coverPlan, coverText, previewHTML, readImage, readLogo, luminance,
   };
   root.Brand = Brand;
   if (typeof module !== 'undefined' && module.exports) module.exports = Brand;

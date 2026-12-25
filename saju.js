@@ -1088,8 +1088,64 @@
     return lines.join('\n');
   }
 
-  /** 여러 사람의 사주 자료 + 궁합 근거를 하나의 글로 */
-  function buildBrief(people, kind) {
+  /* ────────────────────────── 더 맞춤 2칸 (v2.3.34) ──────────────────────────
+     결혼·연애 상태와 지금 하는 일 — 고르면 그 상황에 어긋나는 말(기혼자에게 새 연애운,
+     자영업자에게 이직 권하기 등)이 나오지 않게 분기한다. '선택 안 함'이면 기존과 같다. */
+  const PROFILE_MARITAL = [
+    { key: 'none', label: '선택 안 함' },
+    { key: 'single', label: '미혼·연애 안 함' },
+    { key: 'dating', label: '연애 중' },
+    { key: 'married', label: '기혼·결혼 생활 중' },
+    { key: 'divorced', label: '이혼' },
+    { key: 'widowed', label: '사별' },
+  ];
+  const PROFILE_JOB = [
+    { key: 'none', label: '선택 안 함' },
+    { key: 'employee', label: '직장인' },
+    { key: 'selfemp', label: '자영업·프리랜서' },
+    { key: 'homemaker', label: '주부·살림' },
+    { key: 'student', label: '학생' },
+    { key: 'jobseeker', label: '구직 중·쉬는 중' },
+    { key: 'retired', label: '은퇴' },
+  ];
+  function normalizeProfile(p) {
+    const o = p || {};
+    const m = PROFILE_MARITAL.some((x) => x.key === o.marital) ? o.marital : 'none';
+    const j = PROFILE_JOB.some((x) => x.key === o.job) ? o.job : 'none';
+    return { marital: m, job: j };
+  }
+  function profileLabel(p) {
+    const n = normalizeProfile(p);
+    const m = PROFILE_MARITAL.find((x) => x.key === n.marital);
+    const j = PROFILE_JOB.find((x) => x.key === n.job);
+    return { marital: n.marital === 'none' ? '' : (m ? m.label : ''), job: n.job === 'none' ? '' : (j ? j.label : '') };
+  }
+  /** 고른 값이 있을 때만 AI 자료에 한 줄로 넣는다 (어긋나는 표현 금지 안내 포함) */
+  function profileBrief(p) {
+    const l = profileLabel(p);
+    const lines = [];
+    if (l.marital) {
+      const ban = l.marital === '기혼·결혼 생활 중' ? '새 연애운·새 인연 만나기·결혼 권하기 같은 표현은 쓰지 않는다'
+        : l.marital === '연애 중' ? '결혼을 이미 한 사람처럼 말하지 않는다. 지금 관계를 깊게／오래 가게 하는 쪽으로 말한다'
+        : l.marital === '미혼·연애 안 함' ? '배우자가 있다는 전제로 말하지 않는다'
+        : l.marital === '이혼' ? '이미 결혼을 한 사람처럼 새 결혼을 권하지 않는다. 다시 인연을 열 때의 기준으로 말한다'
+        : '이미 배우자와 사별한 사람이다. 새 인연을 권하더라도 마음을 먼저 다독이며 조심스럽게 말한다';
+      lines.push(`- 결혼·연애 상태: ${l.marital} — ${ban}.`);
+    }
+    if (l.job) {
+      const ban = l.job === '자영업·프리랜서' ? '이직·회사 옮기기 권유는 쓰지 않는다. 사업·일터를 넓히거나 방향을 바꾸는 쪽으로 말한다'
+        : l.job === '직장인' ? '지금 회사에 다니는 사람이다. 이직·승진·자리 이동을 함께 다룬다'
+        : l.job === '주부·살림' ? '이직·직장을 전제로 말하지 않는다. 살림·가정 안의 일이나 다시 일을 시작할 때의 기준으로 말한다'
+        : l.job === '학생' ? '이직·직장을 전제로 말하지 않는다. 진로·공부·첫 일자리 기준으로 말한다'
+        : l.job === '구직 중·쉬는 중' ? '이직보다 새 자리를 찾는 중이다. 구직·면접·쉬어 가는 시간으로 말한다'
+        : '은퇴한 사람이다. 이직·취업 권유는 쓰지 않는다. 은퇴 후 활동·나눔·여유의 기준으로 말한다';
+      lines.push(`- 지금 하는 일: ${l.job} — ${ban}.`);
+    }
+    return lines.join('\n');
+  }
+
+  /** 여러 사람의 사주 자료 + 궁합 근거를 하나의 글로 (profile: 더 맞춤 2칸 — 선택) */
+  function buildBrief(people, kind, profile) {
     const parts = [];
     parts.push(`# 상담 종류: ${KIND_LABEL[kind] || '사주 상담'}`);
     parts.push(`오늘 날짜: ${people[0].r.today.year}년 ${people[0].r.today.month}월 ${people[0].r.today.day}일 (이미 지난 달은 권하지 말 것)`);
@@ -1097,6 +1153,8 @@
       const ay = people[0].r.currentYear, agz = people[0].r.yearGanzhi;
       parts.push(`기준 연도: ${ay}년 ${koHanja(agz)}(${agz}) — 이 해의 세운과 1~12월 월운, 그해에 서 있는 대운으로 풀이하는 신년운세다. '올해'는 ${ay}년을 뜻한다.`);
     }
+    const pb = profileBrief(profile);
+    if (pb) { parts.push('# 내담자 상황 (내담자가 직접 고른 값 — 어긋나는 표현 금지)'); parts.push(pb); }
     parts.push('');
     parts.push('# 사주 자료');
     for (const a of people) parts.push(personBrief(a) + '\n');
@@ -1297,6 +1355,7 @@
     SIJIN, parseSiJin, monthSignal,
     TIME_ADJUST, TIME_ADJUST_GROUP, JASI_MODES, DEFAULT_CALC,
     timeAdjustInfo, normalizeCalcOptions, calcBasisText,
+    branchRel, PROFILE_MARITAL, PROFILE_JOB, normalizeProfile, profileLabel, profileBrief,
   };
 
   root.Saju = Saju;
