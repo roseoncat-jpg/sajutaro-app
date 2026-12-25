@@ -1840,6 +1840,15 @@
   }
 
   /* ────────────────────────── 제11장 향후 5년 흐름 (v2.3.34 · 책처럼 90쪽) ────────────────────────── */
+  /** 월운 문구(…좋은 달)를 해 문맥(…좋은 해)으로 옮긴다 — 제11장은 해 흐름이라 '달'이 들어가면 안 된다 (v2.3.35) */
+  function monthToYearText(s) {
+    return String(s || '').replace(/이번 달/g, '이 해').replace(/이 달/g, '이 해').replace(/달/g, '해');
+  }
+  const YEAR_ADVICE = Object.fromEntries(Object.entries(MONTH_ADVICE).map(([k, v]) => [k, monthToYearText(v)]));
+  const YEAR_CAUTION = Object.fromEntries(Object.entries(MONTH_CAUTION).map(([k, v]) => [k, monthToYearText(v)]));
+  const YEAR_PLAN_ACT = Object.fromEntries(Object.entries(PLAN_ACT).map(([k, v]) => [k, {
+    work: monthToYearText(v.work), money: monthToYearText(v.money), people: monthToYearText(v.people),
+  }]));
   /** 기준 연도부터 5년(기준 연도 ~ +4년)의 세운 목록 — 만세력 계산값 그대로 */
   function fiveYears(a, meta) {
     const sy = a.r.seyun || [];
@@ -1889,7 +1898,7 @@
       `${x.tenGodStem} / ${x.tenGodBranch}`,
       x.stage12,
       yearMeetText(a, x.branch),
-      MONTH_ADVICE[x.tenGodStem] || '',
+      YEAR_ADVICE[x.tenGodStem] || '',
     ]);
     out.push(page(meta, ch, `${baseY}~${endY}년 — 5년 한눈에`, `
       <h2 class="rpt-h2">앞으로 5년 — ${baseY}~${endY}년</h2>
@@ -1910,9 +1919,9 @@
         ${p(`속으로 흐르는 <b>${esc(x.tenGodBranch)}</b>은(는) '${esc(T_.TEN_GOD[x.tenGodBranch].one)}'의 결입니다. 겉과 속이 다르면 마음이 분주해지니, 결정은 하루를 두고 다시 보세요.`)}
         ${p(`운성은 <b>${esc(x.stage12)}</b> — ${esc(YEAR_STAGE_SHORT[x.stage12] || '기운이 바뀌는 때')}에 해당합니다.`)}
         ${h3('원국과 만나는 자리')}${p(`${esc(rel)}.`)}
-        ${h3('이 해에 할 일')}${p(`${esc(MONTH_ADVICE[x.tenGodStem] || '')}입니다. ${esc(PLAN_ACT[x.tenGodStem].work)}`)}
-        ${h3('이 해에 조심할 것')}${p(`${esc(MONTH_CAUTION[x.tenGodStem] || '')}`)}
-        ${box('이 해의 한 줄', `<p>${x.year}년 — ${esc(PLAN_ACT[x.tenGodStem].money)}</p>`, 'accent')}
+        ${h3('이 해에 할 일')}${p(esc(YEAR_PLAN_ACT[x.tenGodStem].work))}
+        ${h3('이 해에 조심할 것')}${p(`${esc(YEAR_CAUTION[x.tenGodStem] || '')}`)}
+        ${box('이 해의 한 줄', `<p>${x.year}년 — ${esc(YEAR_PLAN_ACT[x.tenGodStem].money)}</p>`, 'accent')}
       `));
     });
     return out;
