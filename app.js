@@ -930,13 +930,14 @@
   function defaultReportYear() {
     return Math.max(2027, kstYear());
   }
-  /** #sajuAnnualYear — 현재 연도-1년부터 2099년까지, 연도·간지만 표시 (v2.3.28 — (올해)·(내년) 꼬리표 제거) */
+  /** #sajuAnnualYear — 2027년부터 2099년까지, 연도·간지만 표시 (v2.3.37 — 지난 연도 제외 · v2.3.28 — (올해)·(내년) 꼬리표 제거) */
   function initSajuAnnualYearControl() {
     const sel = $('#sajuAnnualYear');
     if (!sel) return;
     const cur = kstYear();
     const years = [];
-    for (let y = cur - 1; y <= 2099; y++) years.push(y);
+    const startYear = Math.max(2027, cur);              // v2.3.37 — 지난 연도(2025·2026년)는 빼고 2027년부터 2099년까지
+    for (let y = startYear; y <= 2099; y++) years.push(y);
     sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}</option>`).join('');
     sel.value = String(defaultAnnualYear());
     syncSajuKindUI();
@@ -2301,14 +2302,15 @@
     syncReportScopeUI();
   }
 
-  /* ───────────── 기준 연도 (v2.3.26 신년운세 · v2.3.28 라벨 정리) ───────────── */
+  /* ───────────── 기준 연도 (v2.3.26 신년운세 · v2.3.28 라벨 정리 · v2.3.37 2027~2099년 고정) ───────────── */
   function initReportYearControl() {
     const sel = $('#reportYear');
     if (!sel) return;
     const cur = kstYear();
     if (!reportState.year) reportState.year = reportState.kind === 'annual' ? defaultAnnualYear() : defaultReportYear();
     const years = [];
-    for (let y = cur - 1; y <= 2099; y++) years.push(y);       // v2.3.27 — 현재 연도-1년부터 2099년까지
+    const startYear = Math.max(2027, cur);                      // v2.3.37 — 지난 연도(2025·2026년)는 빼고 2027년부터 2099년까지
+    for (let y = startYear; y <= 2099; y++) years.push(y);
     sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}</option>`).join('');
     syncReportYearUI();
   }
