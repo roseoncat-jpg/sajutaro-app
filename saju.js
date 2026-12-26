@@ -674,8 +674,11 @@
     const today = todayKST(opt.now);
     // 기준 연도(targetYear)를 주면 그 해의 세운·월운·대운을 계산한다 — 신년운세 분석지용
     const hasTarget = opt.targetYear !== undefined && opt.targetYear !== null && opt.targetYear !== '';
-    const targetYear = hasTarget ? Math.round(+opt.targetYear) : today.year;
-    if (hasTarget && (!Number.isInteger(targetYear) || targetYear < 1900 || targetYear > 2100)) {
+    // 기본 기준 연도(baseYear, v2.3.36) — 신년운세가 아닌 일반 분석지도 이 해를 기준으로 세운·월운·대운·5년 흐름을 계산한다
+    const hasBase = !hasTarget && opt.baseYear !== undefined && opt.baseYear !== null && opt.baseYear !== '';
+    const baseYear = hasBase ? Math.round(+opt.baseYear) : today.year;
+    const targetYear = hasTarget ? Math.round(+opt.targetYear) : baseYear;
+    if ((hasTarget || hasBase) && (!Number.isInteger(targetYear) || targetYear < 1900 || targetYear > 2100)) {
       throw new Error('기준 연도는 1900~2100년 사이로 골라 주세요');
     }
     const annual = !!hasTarget;
@@ -806,7 +809,7 @@
   function analyze(opt) {
     const r = compute(opt);
     const input = Object.assign({}, opt);
-    delete input.targetYear; delete input.now;
+    delete input.targetYear; delete input.baseYear; delete input.now;
     const keys = r.keys;
     const counts = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
     for (const k of keys) {
@@ -838,7 +841,8 @@
       yearBranch: r.pillarDetails.year.branch,
       animal: ANIMALS[BRANCHES.indexOf(r.pillarDetails.year.branch)],
       // 오늘부터 12달 (양력 달 기준) — 기준 연도(신년운세)면 그 해 1~12월
-      months: r.annual ? yearMonths(r, r.currentYear) : upcomingMonths(r, 12),
+      // v2.3.36 — 일반 분석지라도 기본 기준 연도(baseYear)가 오늘 해와 다르면 그 해 1~12월로 적는다
+      months: (r.annual || r.currentYear !== r.today.year) ? yearMonths(r, r.currentYear) : upcomingMonths(r, 12),
     };
   }
 

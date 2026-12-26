@@ -900,9 +900,11 @@
   function analyzePeople(list, opts) {
     const S = window.Saju;
     const targetYear = opts && opts.targetYear ? Number(opts.targetYear) : null;
+    const baseYear = opts && !targetYear && opts.baseYear ? Number(opts.baseYear) : null;
     return list.map((p) => {
-      if (!targetYear) return S.analyze(p);
-      return S.analyze(Object.assign({}, p, { targetYear }));
+      if (targetYear) return S.analyze(Object.assign({}, p, { targetYear }));
+      if (baseYear) return S.analyze(Object.assign({}, p, { baseYear }));
+      return S.analyze(p);
     });
   }
 
@@ -922,6 +924,10 @@
   /* ───────────── 사주 보기 신년운세 기준 연도 (v2.3.27 · v2.3.28 라벨 정리) ───────────── */
   /** 신년운세 기본 기준 연도 — 2027년 이상(Math.max(2027, cur)). 12월에도 1월 오픈 때도 2027년 정미(丁未) */
   function defaultAnnualYear() {
+    return Math.max(2027, kstYear());
+  }
+  /** 분석지 기본 기준 연도 (v2.3.36) — 일반 분석지의 기준 연도 기본값도 2027년 정미(丁未)부터 */
+  function defaultReportYear() {
     return Math.max(2027, kstYear());
   }
   /** #sajuAnnualYear — 현재 연도-1년부터 2099년까지, 연도·간지만 표시 (v2.3.28 — (올해)·(내년) 꼬리표 제거) */
@@ -1692,13 +1698,14 @@
       setReportTopic(rec.topic || 'comprehensive');
       const annual = !!rec.annual && !!rec.year;
       reportState.kind = annual ? 'annual' : 'general';
-      reportState.year = annual ? Number(rec.year) : kstYear();
+      const recYear = Number(rec.year);
+      reportState.year = (Number.isInteger(recYear) && recYear >= 1900 && recYear <= 2099) ? recYear : defaultReportYear();
       reportState.scope = rec.scope === 'book' ? 'book' : 'basic';
       if (rec.profile) { state.settings.profile = window.Saju.normalizeProfile(rec.profile); store.set(K.settings, state.settings); syncProfileUI(); }
       syncReportYearUI();
       syncReportScopeUI();
-      const analyses = analyzePeople(people, annual ? { targetYear: reportState.year } : null);
-      reportState.data = { analyses, topic: rec.topic || 'comprehensive', concern: rec.concern || '', annual, year: annual ? reportState.year : kstYear(), scope: reportScope(), profile: profileSettings() };
+      const analyses = analyzePeople(people, annual ? { targetYear: reportState.year } : { baseYear: reportState.year });
+      reportState.data = { analyses, topic: rec.topic || 'comprehensive', concern: rec.concern || '', annual, year: reportState.year, scope: reportScope(), profile: profileSettings() };
       reportState.sampleName = (people[0] && people[0].name) || '내담자';
       reportState.aiTexts = {};
       // 기록에 함께 담긴 ‘손본 본문’도 되살린다 (쪽 번호가 같으면 그대로 얹힌다)
@@ -1972,7 +1979,7 @@
       if (!reportState.year || reportState.year === cur) reportState.year = defaultAnnualYear();
     } else {
       reportState.kind = 'general';
-      reportState.year = cur;
+      reportState.year = defaultReportYear();
     }
     renderReportTopics();
     syncReportYearUI();
@@ -1983,7 +1990,7 @@
       reportState.edits = {};          // 주제를 바꾸면 쪽 내용이 달라진다 — 손본 본문은 원문으로 돌린다
       reportState.touched = new Set();
       const wantAnnual = reportState.kind === 'annual';
-      const wantYear = wantAnnual ? reportState.year : cur;
+      const wantYear = reportState.year;
       if (!!reportState.data.annual !== wantAnnual || reportState.data.year !== wantYear) applyReportKindToBuilt();
       else renderReport();
     }
@@ -2299,7 +2306,7 @@
     const sel = $('#reportYear');
     if (!sel) return;
     const cur = kstYear();
-    if (!reportState.year) reportState.year = reportState.kind === 'annual' ? defaultAnnualYear() : cur;
+    if (!reportState.year) reportState.year = reportState.kind === 'annual' ? defaultAnnualYear() : defaultReportYear();
     const years = [];
     for (let y = cur - 1; y <= 2099; y++) years.push(y);       // v2.3.27 — 현재 연도-1년부터 2099년까지
     sel.innerHTML = years.map((y) => `<option value="${y}">${y}년 ${reportGanzhiDual(reportYearGanzhi(y))}</option>`).join('');
@@ -2308,7 +2315,7 @@
 
   function syncReportYearUI() {
     const cur = kstYear();
-    if (!reportState.year) reportState.year = reportState.kind === 'annual' ? defaultAnnualYear() : cur;
+    if (!reportState.year) reportState.year = reportState.kind === 'annual' ? defaultAnnualYear() : defaultReportYear();
     const sel = $('#reportYear');
     if (sel) {
       if (!Array.from(sel.options).some((o) => Number(o.value) === reportState.year)) {
@@ -2324,7 +2331,7 @@
       const y = reportState.year, gz = reportGanzhiDual(reportYearGanzhi(y));
       hint.textContent = reportState.kind === 'annual'
         ? `${y}년 ${gz}의 세운과 1~12월 월운, 그해에 서 있는 대운으로 「${y}년 ${gz} 신년운세 분석지」를 씁니다.`
-        : `${y}년 ${gz} 세운과 오늘부터 12달 월운을 기준으로 씁니다. 신년운세는 주제에서 [신년운세]를 고르거나 기준 연도를 다른 해로 바꾸면 됩니다.`;
+        : `${y}년 ${gz} 기준으로 세운·월운과 향후 5년 흐름을 씁니다. 신년운세는 주제에서 [신년운세]를 고르거나 기준 연도를 다른 해로 바꾸면 됩니다.`;
     }
   }
 
@@ -2333,19 +2340,19 @@
     reportState.kind = kind === 'annual' ? 'annual' : 'general';
     const cur = kstYear();
     if (reportState.kind === 'annual' && (!reportState.year || reportState.year === cur)) reportState.year = defaultAnnualYear();
-    if (reportState.kind === 'general' && reportState.year !== cur) reportState.year = cur;
+    if (reportState.kind === 'general' && reportState.year !== defaultReportYear()) reportState.year = defaultReportYear();
     normalizeReportTopic();
     syncReportYearUI();
     renderBrandPreview();
     if (reportState.data && !reportState.aiBusy) applyReportKindToBuilt();
   }
 
-  /** 기준 연도를 바꾼다 — 현재 연도가 아닌 해를 고르면 그 해의 신년운세로 바꾼다 */
+  /** 기준 연도를 바꿔준다 — 기본 기준 연도(2027년)가 아닌 해를 고르면 그 해의 신년운세로 바꾼다 (v2.3.36) */
   function setReportYear(year) {
     const y = Number(year);
     if (!Number.isInteger(y) || y < 1900 || y > 2099) return;
     reportState.year = y;
-    if (y !== kstYear()) reportState.kind = 'annual';
+    if (y !== defaultReportYear()) reportState.kind = 'annual';
     else if (reportState.kind === 'annual') reportState.kind = 'general';
     normalizeReportTopic();
     syncReportYearUI();
@@ -2359,12 +2366,12 @@
     const inputs = reportState.data.analyses.map((a) => a.input || (a.r && a.r.input) || {});
     if (!inputs.length) return;
     const annual = reportState.kind === 'annual';
-    const year = annual ? reportState.year : null;
+    const year = reportState.year;
     const topicSel = $('#reportTopic');
     const topic = topicSel && TOPIC_IDS.includes(topicSel.value) ? topicSel.value : (reportState.data.topic || 'comprehensive');
     let analyses;
-    try { analyses = analyzePeople(inputs, annual ? { targetYear: year } : null); } catch (e) { toast(e.message || '생년월일을 확인해 주세요.'); return; }
-    reportState.data = Object.assign({}, reportState.data, { analyses, topic, annual, year: annual ? year : kstYear() });
+    try { analyses = analyzePeople(inputs, annual ? { targetYear: year } : { baseYear: year }); } catch (e) { toast(e.message || '생년월일을 확인해 주세요.'); return; }
+    reportState.data = Object.assign({}, reportState.data, { analyses, topic, annual, year });
     reportState.edits = {};
     reportState.touched = new Set();
     renderReport();
@@ -2391,15 +2398,16 @@
     const got = collectPeople($('#reportPeople'));
     if (got.error) { toast(got.error); return; }
     const annual = reportState.kind === 'annual';
-    const year = annual ? Number($('#reportYear') ? $('#reportYear').value : reportState.year) : null;
+    const picked = Number($('#reportYear') ? $('#reportYear').value : reportState.year);
+    const year = (Number.isInteger(picked) && picked >= 1900 && picked <= 2099) ? picked : reportState.year;
     let analyses;
-    try { analyses = analyzePeople(got.people, annual ? { targetYear: year } : null); } catch (e) { toast(e.message || '생년월일을 확인해 주세요.'); return; }
+    try { analyses = analyzePeople(got.people, annual ? { targetYear: year } : { baseYear: year }); } catch (e) { toast(e.message || '생년월일을 확인해 주세요.'); return; }
     reportState.data = {
       analyses,
       topic: $('#reportTopic').value || 'comprehensive',
       concern: $('#reportConcern').value.trim(),
       annual,
-      year: annual ? year : kstYear(),
+      year,
       scope: reportScope(),
       profile: profileSettings(),
     };
@@ -2689,7 +2697,7 @@
   /** 기록 지문 — 같은 명식·주제·고민·유형·분량이면 같은 기록으로 보고 새로 고친다 */
   function reportFingerprint(people, topic, concern, annual, year, scope) {
     const key = (x) => [x.name, x.year, x.month, x.day, x.hour, x.minute, x.gender, x.calendar, x.hourUnknown ? '?' : '', x.leap ? 'l' : ''].join('.');
-    return [people.map(key).join('|'), topic, String(concern || '').trim(), annual ? `annual-${year}` : 'general', scope === 'book' ? 'book' : 'basic'].join('::');
+    return [people.map(key).join('|'), topic, String(concern || '').trim(), annual ? `annual-${year}` : `general-${year}`, scope === 'book' ? 'book' : 'basic'].join('::');
   }
 
   /** 지금 분석지를 기록에 남긴다 — 같은 명식·주제·고민이면 그 기록만 새로 고친다 */
@@ -2717,7 +2725,7 @@
       topic,
       topicName: t.name,
       annual,
-      year: annual ? baseYear : null,
+      year: baseYear,
       scope: reportState.data.scope === 'book' ? 'book' : 'basic',
       profile: reportState.data.profile || profileSettings(),
       subTopic: reportState.rep.subTopic || null,

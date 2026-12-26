@@ -405,7 +405,7 @@
   }
 
   function tocPage(chapters, meta) {
-    const rows = chapters.map((c) => `<li><span class="toc-t">${esc(c.title)}</span><span class="toc-d"></span><span class="toc-p">${c.page}</span></li>`).join('');
+    const rows = chapters.map((c) => `<li><span class="toc-t">${esc(c.title)}${c.note ? ` ${esc(c.note)}` : ''}</span><span class="toc-d"></span><span class="toc-p">${c.page}</span></li>`).join('');
     return { kind: 'toc', chapter: '목차', body: `
         ${greetingHTML(meta.brand)}
         <h2 class="rpt-h2">목차</h2>
@@ -2433,6 +2433,9 @@
       const last = chapters[chapters.length - 1];
       if (!last || last.title !== pg.chapter) chapters.push({ title: pg.chapter, page: pg.no });
     }
+    // v2.3.36 — 목차의 제11장 줄에 5년 범위를 함께 적는다 (기준 연도 ~ +4년)
+    const fiveCh = chapters.find((c) => c.title === '제11장 향후 5년 흐름');
+    if (fiveCh) fiveCh.note = `(${a.year}~${a.year + 4}년)`;
 
     const pages = [coverPage(a, opts, meta), tocPage(chapters, meta), ...content];
     pages.forEach((pg, i) => { pg.no = i + 1; });
